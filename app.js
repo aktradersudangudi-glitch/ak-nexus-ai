@@ -41,15 +41,23 @@ async function readModel(){
 }
 $("readModel").onclick=readModel;
 $("product").onchange=()=>{const p=products.find(x=>x.id===$("product").value);if(p){$("match").textContent="Selected: "+p.product_name;$("match").classList.remove("hidden")}};
-async function stopScanner(){scanActive=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("scanner").srcObject=null;$("scanner").style.display="none";$("stopScan").classList.add("hidden")}
+let zxingControls=null;
+async function stopScanner(){scanActive=false;if(zxingControls){try{zxingControls.stop()}catch(e){}zxingControls=null}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("scanner").srcObject=null;$("scanner").style.display="none";$("stopScan").classList.add("hidden")}
 $("scan").onclick=async()=>{
- if(!("BarcodeDetector" in window)){say("This browser does not support automatic barcode scanning. Type the barcode number in the Serial Number box.","err");return}
  try{
-  const supported=await BarcodeDetector.getSupportedFormats();const detector=new BarcodeDetector({formats:supported});
-  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
-  const v=$("scanner");v.srcObject=stream;v.style.display="block";await v.play();scanActive=true;$("stopScan").classList.remove("hidden");say("Point the camera at the product serial barcode.");
-  const tick=async()=>{if(!scanActive)return;try{const codes=await detector.detect(v);if(codes.length){$("serial").value=codes[0].rawValue;await stopScanner();say("Barcode scanned: "+codes[0].rawValue,"ok");return}}catch(e){}requestAnimationFrame(tick)};requestAnimationFrame(tick);
- }catch(e){await stopScanner();say("Camera permission/error: "+(e.message||e)+". Type the serial number manually.","err")}
+  if(!navigator.mediaDevices?.getUserMedia)throw Error("Camera access unavailable. Open the HTTPS website in Chrome.");
+  const v=$("scanner");v.style.display="block";$("stopScan").classList.remove("hidden");say("Opening camera… Allow camera permission and point it at the serial barcode.");
+  if("BarcodeDetector" in window){
+   const supported=await BarcodeDetector.getSupportedFormats();const detector=new BarcodeDetector({formats:supported});
+   stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});v.srcObject=stream;await v.play();scanActive=true;
+   const tick=async()=>{if(!scanActive)return;try{const codes=await detector.detect(v);if(codes.length){$("serial").value=codes[0].rawValue;await stopScanner();say("Barcode scanned: "+codes[0].rawValue,"ok");return}}catch(e){}requestAnimationFrame(tick)};requestAnimationFrame(tick);
+  }else{
+   const mod=await import("https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm");
+   const reader=new mod.BrowserMultiFormatReader();
+   zxingControls=await reader.decodeFromVideoDevice(undefined,v,(result,err,controls)=>{if(result){$("serial").value=result.getText();stopScanner();say("Barcode scanned: "+result.getText(),"ok")}});
+   scanActive=true;
+  }
+ }catch(e){await stopScanner();say("Camera open ஆகவில்லை: "+(e.message||e)+". Chrome Settings → Site settings → Camera → Allow என்று சரிபார்க்கவும்.","err")}
 };
 $("stopScan").onclick=stopScanner;
 $("loginBtn").onclick=async()=>{const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)return say(error.message,"err");try{await load()}catch(e){say(e.message,"err")}};
