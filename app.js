@@ -42,7 +42,9 @@ async function readModel(){
  if(!file){$("modelStatus").textContent="First take/select a photo of the product label.";return}
  $("modelStatus").textContent="OCR is reading the label. Please wait…";
  try{
-  const {createWorker}=await import("https://esm.sh/tesseract.js@5");
+  const tesseract=await import("https://cdn.jsdelivr.net/npm/tesseract.js@5/+esm");
+  const createWorker=tesseract.createWorker||tesseract.default?.createWorker;
+  if(typeof createWorker!=="function")throw Error("OCR library did not load correctly.");
   const worker=await createWorker("eng");const {data}=await worker.recognize(file);await worker.terminate();
   const raw=(data.text||"").replace(/\s+/g," ").trim();
   const found=chooseProduct(raw);
