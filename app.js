@@ -7,14 +7,25 @@ const db=createClient(URL,KEY);let file=null,products=[],stream=null,scanActive=
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function norm(s){return String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"")}
 function chooseProduct(modelText){
- const q=norm(modelText); if(!q)return null;
+ const q=norm(modelText);if(!q)return null;
  let best=null,score=0;
- for(const p of products){const fields=[p.model,p.sku,p.product_name].filter(Boolean).map(norm);
-  for(const f of fields){if(!f)continue;let v=0;if(q.includes(f)||f.includes(q))v=Math.min(q.length,f.length)+100;else{const parts=f.match(/[A-Z]{1,}[0-9][A-Z0-9-]{2,}/g)||[];for(const t of parts)if(q.includes(t)||t.includes(q))v=t.length+50}
+ for(const p of products){
+  const fields=[p.model,p.sku,p.product_name].filter(Boolean).map(norm);
+  for(const f of fields){
+   if(!f||f.length<4)continue;
+   let v=0;
+   if(q===f)v=1000+f.length;
+   else if(q.includes(f))v=500+f.length;
+   else if(f.includes(q)&&q.length>=6)v=250+q.length;
+   else{
+    // OCR may insert spaces or confuse one character; compare model-like tokens.
+    const tokens=(String(modelText).toUpperCase().match(/[A-Z0-9][A-Z0-9./_-]{3,}/g)||[]).map(norm);
+    for(const t of tokens){if(t.length>=5&&(f.includes(t)||t.includes(f)))v=Math.max(v,150+Math.min(t.length,f.length))}
+   }
    if(v>score){score=v;best=p}
   }
  }
- return score>=7?best:null;
+ return score>=8?best:null;
 }
 async function load(){
  const {data:{session},error}=await db.auth.getSession();if(error)throw error;
@@ -30,13 +41,12 @@ async function readModel(){
  if(!file){$("modelStatus").textContent="First take/select a photo of the product label.";return}
  $("modelStatus").textContent="OCR is reading the label. Please wait…";
  try{
-  const {createWorker}=await import("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js");
+  const {createWorker}=await import("https://esm.sh/tesseract.js@5");
   const worker=await createWorker("eng");const {data}=await worker.recognize(file);await worker.terminate();
-  const raw=(data.text||"").replace(/\s+/g," ").trim();const candidates=raw.match(/[A-Z0-9][A-Z0-9./_-]{4,}/gi)||[];
-  let found=null;for(const token of candidates){found=chooseProduct(token);if(found)break}
-  if(!found)found=chooseProduct(raw);
-  if(found){$("product").value=found.id;$("match").textContent="✓ Automatically matched: "+found.product_name+ (found.model?" · "+found.model:"");$("match").classList.remove("hidden");$("modelStatus").textContent="Model label read. Product matched automatically."}
-  else{$("modelStatus").textContent="Label text: "+(raw.slice(0,220)||"No readable text")+". Matching product was not found. Please select the matching product once and ensure its Model field is filled in Products.";$("match").classList.add("hidden")}
+  const raw=(data.text||"").replace(/\s+/g," ").trim();
+  const found=chooseProduct(raw);
+  if(found){$("product").value=found.id;$("match").textContent="✓ Automatically matched: "+found.product_name+(found.model?" · "+found.model:"");$("match").classList.remove("hidden");$("modelStatus").textContent="Model number found and product matched automatically."}
+  else{$("modelStatus").textContent="Photo text read: "+(raw.slice(0,220)||"No readable text")+". Model match did not succeed. Check that the saved model number is in the Products Model field.";$("match").classList.add("hidden")}
  }catch(err){$("modelStatus").textContent="Could not run label OCR: "+(err.message||err)+". You can still choose the product manually."}
 }
 $("readModel").onclick=readModel;
