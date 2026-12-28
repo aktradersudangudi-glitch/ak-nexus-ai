@@ -36,7 +36,8 @@ async function load(){
  $("product").innerHTML='<option value="">Select product</option>'+products.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.product_name)+(x.model?' · '+esc(x.model):'')+'</option>').join("");
  say("Logged in. Take a clear photo of the model label, then scan its serial barcode.","ok");
 }
-$("photo").onchange=async e=>{file=e.target.files?.[0]||null;if(!file)return;$("preview").src=URL.createObjectURL(file);$("preview").style.display="block";$("modelStatus").textContent="Photo ready. Reading model number…";await readModel()};
+window.setProductPhotoFile=async selectedFile=>{file=selectedFile||null;if(!file)return;$("preview").src=URL.createObjectURL(file);$("preview").style.display="block";$("modelStatus").textContent="Photo ready. Reading model number…";await readModel()};
+$("photo").onchange=async e=>{await window.setProductPhotoFile(e.target.files?.[0]||null)};
 async function readModel(){
  if(!file){$("modelStatus").textContent="First take/select a photo of the product label.";return}
  $("modelStatus").textContent="OCR is reading the label. Please wait…";
