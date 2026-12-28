@@ -36,7 +36,7 @@ async function load(){
  $("product").innerHTML='<option value="">Select product</option>'+products.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.product_name)+(x.model?' · '+esc(x.model):'')+'</option>').join("");
  say("Logged in. Take a clear photo of the model label, then scan its serial barcode.","ok");
 }
-window.setProductPhotoFile=async selectedFile=>{file=selectedFile||null;if(!file)return;$("preview").src=window.URL.createObjectURL(file);$("preview").style.display="block";$("modelStatus").textContent="Photo ready. Reading model number…";await readModel()};
+window.setProductPhotoFile=async selectedFile=>{file=selectedFile||null;if(!file)return;const reader=new FileReader();const previewUrl=await new Promise((resolve,reject)=>{reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error||new Error("Could not read photo file."));reader.readAsDataURL(file)});$("preview").src=previewUrl;$("preview").style.display="block";$("modelStatus").textContent="Photo ready. Reading model number…";await readModel()};
 $("photo").onchange=async e=>{await window.setProductPhotoFile(e.target.files?.[0]||null)};
 $("cameraFile").onchange=async e=>{const captured=e.target.files?.[0]||null;if(captured){await window.setProductPhotoFile(captured);}else{$("modelStatus").textContent="Camera photo was not returned. Please tap Open Camera and choose Use Photo.";}};
 async function readModel(){
