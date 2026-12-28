@@ -34,6 +34,8 @@ async function load(){
  $("branch").innerHTML='<option value="">Select branch</option>'+(b||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("");
  const {data:p,error:pe}=await db.from("products").select("id,product_name,model,sku").order("product_name").limit(2000);if(pe)throw pe;products=p||[];
  $("product").innerHTML='<option value="">Select product</option>'+products.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.product_name)+(x.model?' · '+esc(x.model):'')+'</option>').join("");
+ $("stockDashboard").classList.remove("hidden");
+ await refreshStockDashboard();
  say("Logged in. Take a clear photo of the model label, then scan its serial barcode.","ok");
 }
 async function refreshStockDashboard(){
