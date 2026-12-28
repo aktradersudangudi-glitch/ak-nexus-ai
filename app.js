@@ -5,7 +5,7 @@ const URL="https://gcafguwrtmnfiurjsafm.supabase.co";
 const KEY="sb_publishable_hMAAt5G7G8Wiz5n2ch8htQ_yYssNKR5";
 const BUSINESS="9cdc203b-8559-4b3c-bef6-30d462561cf3", BUCKET="stock-count-photos";
 const $=id=>document.getElementById(id), say=(s,c="")=>{$("status").textContent=s;$("status").className="status "+c};
-const ready=KEY!=="PASTE_YOUR_SUPABASE_ANON_OR_PUBLISHABLE_KEY_HERE";
+const ready=KEY.startsWith("sb_publishable_");
 const db=createClient(URL,KEY);let file=null;
 $("photo").onchange=e=>{file=e.target.files?.[0]||null;if(file){$("preview").src=URL.createObjectURL(file);$("preview").style.display="block"}};
 async function refresh(){const {data:{session}}=await db.auth.getSession();$("login").classList.toggle("hidden",!!session);$("entry").classList.toggle("hidden",!session);if(!session)return;
