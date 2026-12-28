@@ -3,7 +3,7 @@ const URL="https://gcafguwrtmnfiurjsafm.supabase.co";
 const KEY="sb_publishable_hMAAt5G7G8Wiz5n2ch8htQ_yYssNKR5";
 const BUSINESS="9cdc203b-8559-4b3c-bef6-30d462561cf3", BUCKET="stock-count-photos";
 const $=id=>document.getElementById(id), say=(s,c="")=>{$("status").textContent=s;$("status").className="status "+c};
-const db=createClient(URL,KEY);let file=null,products=[],stream=null,scanActive=false;
+const db=createClient(URL,KEY);let file=null,ocrFile=null,products=[],stream=null,scanActive=false;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function norm(s){return String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"")}
 function chooseProduct(modelText){
@@ -36,7 +36,15 @@ async function load(){
  $("product").innerHTML='<option value="">Select product</option>'+products.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.product_name)+(x.model?' · '+esc(x.model):'')+'</option>').join("");
  say("Logged in. Take a clear photo of the model label, then scan its serial barcode.","ok");
 }
-window.setProductPhotoFile=async selectedFile=>{file=selectedFile||null;if(!file)return;const reader=new FileReader();const previewUrl=await new Promise((resolve,reject)=>{reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error||new Error("Could not read photo file."));reader.readAsDataURL(file)});$("preview").src=previewUrl;$("preview").style.display="block";$("modelStatus").textContent="Photo ready. Reading model number…";await readModel()};
+async function makeSmallOcrImage(source){
+ const bitmap=await createImageBitmap(source);
+ const scale=Math.min(1,1280/Math.max(bitmap.width,bitmap.height));
+ const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+ const ctx=canvas.getContext("2d");if(!ctx){bitmap.close();throw new Error("Image processor unavailable");}
+ ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+ return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("Could not compress photo")),"image/jpeg",0.72));
+}
+window.setProductPhotoFile=async selectedFile=>{file=selectedFile||null;ocrFile=null;if(!file)return;$("modelStatus").textContent="Loading photo…";const reader=new FileReader();const previewUrl=await new Promise((resolve,reject)=>{reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error||new Error("Could not read photo file."));reader.readAsDataURL(file)});$("preview").src=previewUrl;$("preview").style.display="block";try{ocrFile=await makeSmallOcrImage(file);$("modelStatus").textContent="Photo added. Reading model number…";await readModel()}catch(error){$("modelStatus").textContent="Photo added. OCR preparation failed: "+(error.message||error)+". You can select the product manually."}};
 $("photo").onchange=async e=>{await window.setProductPhotoFile(e.target.files?.[0]||null)};
 $("cameraFile").onchange=async e=>{const captured=e.target.files?.[0]||null;if(captured){await window.setProductPhotoFile(captured);}else{$("modelStatus").textContent="Camera photo was not returned. Please tap Open Camera and choose Use Photo.";}};
 async function readModel(){
@@ -46,7 +54,7 @@ async function readModel(){
   const tesseract=await import("https://cdn.jsdelivr.net/npm/tesseract.js@5/+esm");
   const createWorker=tesseract.createWorker||tesseract.default?.createWorker;
   if(typeof createWorker!=="function")throw Error("OCR library did not load correctly.");
-  const worker=await createWorker("eng");const {data}=await worker.recognize(file);await worker.terminate();
+  const worker=await createWorker("eng");let data;try{data=(await worker.recognize(ocrFile||file)).data;}finally{await worker.terminate();}
   const raw=(data.text||"").replace(/\s+/g," ").trim();
   const found=chooseProduct(raw);
   if(found){$("product").value=found.id;$("match").textContent="✓ Automatically matched: "+found.product_name+(found.model?" · "+found.model:"");$("match").classList.remove("hidden");$("modelStatus").textContent="Model number found and product matched automatically."}
