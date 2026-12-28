@@ -38,6 +38,7 @@ async function load(){
 }
 window.setProductPhotoFile=async selectedFile=>{file=selectedFile||null;if(!file)return;$("preview").src=URL.createObjectURL(file);$("preview").style.display="block";$("modelStatus").textContent="Photo ready. Reading model number…";await readModel()};
 $("photo").onchange=async e=>{await window.setProductPhotoFile(e.target.files?.[0]||null)};
+$("cameraFile").onchange=async e=>{const captured=e.target.files?.[0]||null;if(captured){await window.setProductPhotoFile(captured);}else{$("modelStatus").textContent="Camera photo was not returned. Please tap Open Camera and choose Use Photo.";}};
 async function readModel(){
  if(!file){$("modelStatus").textContent="First take/select a photo of the product label.";return}
  $("modelStatus").textContent="OCR is reading the label. Please wait…";
