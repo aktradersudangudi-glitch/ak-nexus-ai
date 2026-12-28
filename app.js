@@ -40,6 +40,22 @@ async function readModel(){
  }catch(err){$("modelStatus").textContent="Could not run label OCR: "+(err.message||err)+". You can still choose the product manually."}
 }
 $("readModel").onclick=readModel;
+$("toggleNewProduct").onclick=()=>{$("newProductBox").classList.toggle("hidden")};
+$("createProduct").onclick=async()=>{
+ try{
+  const name=$("newProductName").value.trim(),model=$("newProductModel").value.trim(),sku=$("newProductSku").value.trim();
+  if(!name||!model)throw Error("Product name and model number are required.");
+  say("Adding product…");
+  const payload={product_name:name,model:model,sku:sku||null};
+  const {data,error}=await db.from("products").insert(payload).select("id,product_name,model,sku").single();
+  if(error)throw error;
+  products.push(data);products.sort((a,b)=>a.product_name.localeCompare(b.product_name));
+  $("product").innerHTML='<option value="">Select product</option>'+products.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.product_name)+(x.model?' · '+esc(x.model):'')+'</option>').join("");
+  $("product").value=data.id;$("match").textContent="✓ New product added: "+data.product_name+" · "+data.model;$("match").classList.remove("hidden");
+  $("newProductName").value="";$("newProductModel").value="";$("newProductSku").value="";$("newProductBox").classList.add("hidden");
+  say("New product added successfully.","ok");
+ }catch(e){say("Product add failed: "+(e.message||e),"err")}
+};
 $("product").onchange=()=>{const p=products.find(x=>x.id===$("product").value);if(p){$("match").textContent="Selected: "+p.product_name;$("match").classList.remove("hidden")}};
 let zxingControls=null;
 async function stopScanner(){scanActive=false;if(zxingControls){try{zxingControls.stop()}catch(e){}zxingControls=null}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("scanner").srcObject=null;$("scanner").style.display="none";$("stopScan").classList.add("hidden")}
