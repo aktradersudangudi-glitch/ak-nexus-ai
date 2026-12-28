@@ -10,6 +10,13 @@
 <label>Product / Model Photo</label><input id="photo" type="file" accept="image/*" capture="environment"><img id="preview" class="preview" alt="Product label preview"><button id="readModel" class="secondary" type="button">📷 Read Model Number from Photo</button>
 <div id="modelStatus" class="small">Photo எடுத்ததும் model number கண்டறிய முயற்சிக்கும்.</div>
 <label>Matched Product</label><select id="product"><option value="">Select product</option></select><div id="match" class="matched hidden"></div>
+<button id="toggleNewProduct" type="button" class="secondary">＋ Add New Product</button>
+<div id="newProductBox" class="hidden">
+<label>New Product Name</label><input id="newProductName" placeholder="Enter product name">
+<label>Model Number</label><input id="newProductModel" placeholder="Enter exact model number">
+<label>SKU (optional)</label><input id="newProductSku" placeholder="Enter SKU">
+<button id="createProduct" type="button">Save New Product</button>
+</div>
 <label>Serial Number · Barcode</label><input id="serial" placeholder="Scan barcode or type serial number" autocomplete="off"><button id="scan" type="button">▥ Scan Barcode with Camera</button><video id="scanner" playsinline></video><button id="stopScan" type="button" class="secondary hidden">Stop Scanner</button>
 <label>Quantity</label><input id="qty" type="number" min="1" step="1" value="1">
 <button id="save">Save Stock Entry</button><p class="small">Save செய்ததும் pending entry ஆகப் பதிவு செய்யப்படும்; stock balance தானாக மாற்றப்படாது. Review/approval பாதுகாப்பாகத் தேவை.</p><button class="secondary" id="logout">Logout</button></section>
