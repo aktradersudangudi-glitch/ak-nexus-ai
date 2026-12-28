@@ -1,21 +1,78 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-// Supabase Dashboard → Project Settings → API → anon/publishable key.
-// NEVER use service_role or secret key in browser code.
 const URL="https://gcafguwrtmnfiurjsafm.supabase.co";
 const KEY="sb_publishable_hMAAt5G7G8Wiz5n2ch8htQ_yYssNKR5";
 const BUSINESS="9cdc203b-8559-4b3c-bef6-30d462561cf3", BUCKET="stock-count-photos";
 const $=id=>document.getElementById(id), say=(s,c="")=>{$("status").textContent=s;$("status").className="status "+c};
-const ready=KEY.startsWith("sb_publishable_");
-const db=createClient(URL,KEY);let file=null;
-$("photo").onchange=e=>{file=e.target.files?.[0]||null;if(file){$("preview").src=URL.createObjectURL(file);$("preview").style.display="block"}};
-async function refresh(){const {data:{session}}=await db.auth.getSession();$("login").classList.toggle("hidden",!!session);$("entry").classList.toggle("hidden",!session);if(!session)return;
-const {data:b,error:be}=await db.from("branches").select("id,name").order("name");if(be)throw be;
-$("branch").innerHTML='<option value="">Select branch</option>'+(b||[]).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("");
-const {data:p,error:pe}=await db.from("products").select("id,product_name").order("product_name").limit(1000)
-$("product").innerHTML='<option value="">Select product</option>'+(p||[]).map(x=>`<option value="${x.id}">${esc(x.product_name)}</option>`).join("");
-say("Logged in. Select branch, take photo, verify product and quantity, then save.","ok")}
-function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-$("loginBtn").onclick=async()=>{if(!ready)return say("Add Supabase anon/publishable key in app.js first.","err");const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)return say(error.message,"err");try{await refresh()}catch(e){say(e.message,"err")}};
-$("logout").onclick=async()=>{await db.auth.signOut();await refresh();say("Logged out.")};
-$("save").onclick=async()=>{try{const {data:{user}}=await db.auth.getUser();if(!user)throw Error("Please login again.");if(!$("branch").value)throw Error("Select a branch.");if(!file)throw Error("Take/select a product photo.");const n=Number($("qty").value);if(!Number.isInteger(n)||n<1)throw Error("Quantity must be a whole number above zero.");const ext=(file.name.split(".").pop()||"jpg").replace(/[^a-z0-9]/gi,"").toLowerCase();const path=`${BUSINESS}/${$("branch").value}/${crypto.randomUUID()}.${ext}`;say("Uploading photo…");let r=await db.storage.from(BUCKET).upload(path,file,{contentType:file.type||"image/jpeg"});if(r.error)throw r.error;say("Saving pending entry…");r=await db.from("stock_photo_entries").insert({business_id:BUSINESS,branch_id:$("branch").value,product_id:$("product").value||null,photo_path:path,detected_product_name:$("detected").value.trim()||null,quantity:n,status:"pending",created_by:user.id});if(r.error){await db.storage.from(BUCKET).remove([path]);throw r.error}say("Saved as PENDING. Stock balance has NOT changed. Confirm/review workflow is the next step.","ok");$("photo").value="";file=null;$("preview").style.display="none";$("detected").value="";$("qty").value="1";$("product").value=""}catch(e){say(e.message||String(e),"err")}};
-if(!ready)say("Setup required: add the Supabase anon/publishable key in app.js. Do not use service_role key.");else refresh().catch(e=>say(e.message,"err"));
+const db=createClient(URL,KEY);let file=null,products=[],stream=null,scanActive=false;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function norm(s){return String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"")}
+function chooseProduct(modelText){
+ const q=norm(modelText); if(!q)return null;
+ let best=null,score=0;
+ for(const p of products){const fields=[p.model,p.sku,p.product_name].filter(Boolean).map(norm);
+  for(const f of fields){if(!f)continue;let v=0;if(q.includes(f)||f.includes(q))v=Math.min(q.length,f.length)+100;else{const parts=f.match(/[A-Z]{1,}[0-9][A-Z0-9-]{2,}/g)||[];for(const t of parts)if(q.includes(t)||t.includes(q))v=t.length+50}
+   if(v>score){score=v;best=p}
+  }
+ }
+ return score>=7?best:null;
+}
+async function load(){
+ const {data:{session},error}=await db.auth.getSession();if(error)throw error;
+ $("login").classList.toggle("hidden",!!session);$("entry").classList.toggle("hidden",!session);if(!session)return;
+ const {data:b,error:be}=await db.from("branches").select("id,name").order("name");if(be)throw be;
+ $("branch").innerHTML='<option value="">Select branch</option>'+(b||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("");
+ const {data:p,error:pe}=await db.from("products").select("id,product_name,model,sku").order("product_name").limit(2000);if(pe)throw pe;products=p||[];
+ $("product").innerHTML='<option value="">Select product</option>'+products.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.product_name)+(x.model?' · '+esc(x.model):'')+'</option>').join("");
+ say("Logged in. Take a clear photo of the model label, then scan its serial barcode.","ok");
+}
+$("photo").onchange=async e=>{file=e.target.files?.[0]||null;if(!file)return;$("preview").src=URL.createObjectURL(file);$("preview").style.display="block";$("modelStatus").textContent="Photo ready. Reading model number…";await readModel()};
+async function readModel(){
+ if(!file){$("modelStatus").textContent="First take/select a photo of the product label.";return}
+ $("modelStatus").textContent="OCR is reading the label. Please wait…";
+ try{
+  const {createWorker}=await import("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js");
+  const worker=await createWorker("eng");const {data}=await worker.recognize(file);await worker.terminate();
+  const raw=(data.text||"").replace(/\s+/g," ").trim();const candidates=raw.match(/[A-Z0-9][A-Z0-9./_-]{4,}/gi)||[];
+  let found=null;for(const token of candidates){found=chooseProduct(token);if(found)break}
+  if(!found)found=chooseProduct(raw);
+  if(found){$("product").value=found.id;$("match").textContent="✓ Automatically matched: "+found.product_name+ (found.model?" · "+found.model:"");$("match").classList.remove("hidden");$("modelStatus").textContent="Model label read. Product matched automatically."}
+  else{$("modelStatus").textContent="Label text: "+(raw.slice(0,220)||"No readable text")+". Matching product was not found. Please select the matching product once and ensure its Model field is filled in Products.";$("match").classList.add("hidden")}
+ }catch(err){$("modelStatus").textContent="Could not run label OCR: "+(err.message||err)+". You can still choose the product manually."}
+}
+$("readModel").onclick=readModel;
+$("product").onchange=()=>{const p=products.find(x=>x.id===$("product").value);if(p){$("match").textContent="Selected: "+p.product_name;$("match").classList.remove("hidden")}};
+async function stopScanner(){scanActive=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("scanner").srcObject=null;$("scanner").style.display="none";$("stopScan").classList.add("hidden")}
+$("scan").onclick=async()=>{
+ if(!("BarcodeDetector" in window)){say("This browser does not support automatic barcode scanning. Type the barcode number in the Serial Number box.","err");return}
+ try{
+  const supported=await BarcodeDetector.getSupportedFormats();const detector=new BarcodeDetector({formats:supported});
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+  const v=$("scanner");v.srcObject=stream;v.style.display="block";await v.play();scanActive=true;$("stopScan").classList.remove("hidden");say("Point the camera at the product serial barcode.");
+  const tick=async()=>{if(!scanActive)return;try{const codes=await detector.detect(v);if(codes.length){$("serial").value=codes[0].rawValue;await stopScanner();say("Barcode scanned: "+codes[0].rawValue,"ok");return}}catch(e){}requestAnimationFrame(tick)};requestAnimationFrame(tick);
+ }catch(e){await stopScanner();say("Camera permission/error: "+(e.message||e)+". Type the serial number manually.","err")}
+};
+$("stopScan").onclick=stopScanner;
+$("loginBtn").onclick=async()=>{const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)return say(error.message,"err");try{await load()}catch(e){say(e.message,"err")}};
+$("logout").onclick=async()=>{await stopScanner();await db.auth.signOut();await load();say("Logged out.")};
+$("save").onclick=async()=>{
+ try{
+  const {data:{user}}=await db.auth.getUser();if(!user)throw Error("Please login again.");
+  if(!$("branch").value)throw Error("Select a branch.");
+  if(!$("product").value)throw Error("Product was not matched. Select the product from the list.");
+  if(!file)throw Error("Take/select a clear product label photo.");
+  const qty=Number($("qty").value);if(!Number.isInteger(qty)||qty<1)throw Error("Quantity must be a whole number above zero.");
+  const serial=$("serial").value.trim();if(!serial)throw Error("Scan or enter the serial barcode number.");
+  const product=products.find(x=>x.id===$("product").value);if(!product)throw Error("Selected product not found.");
+  const ext=(file.name.split(".").pop()||"jpg").replace(/[^a-z0-9]/gi,"").toLowerCase();
+  const path=BUSINESS+"/"+$("branch").value+"/"+crypto.randomUUID()+"."+ext;
+  say("Uploading product photo…");let r=await db.storage.from(BUCKET).upload(path,file,{contentType:file.type||"image/jpeg"});if(r.error)throw r.error;
+  say("Saving stock entry…");
+  // Keep serial and model together in the existing text field; no database migration is required.
+  const details="Model: "+(product.model||product.product_name)+" | Serial: "+serial;
+  r=await db.from("stock_photo_entries").insert({business_id:BUSINESS,branch_id:$("branch").value,product_id:product.id,photo_path:path,detected_product_name:details,quantity:qty,status:"pending",created_by:user.id});
+  if(r.error){await db.storage.from(BUCKET).remove([path]);throw r.error}
+  say("Saved as PENDING. Product: "+product.product_name+" | Serial: "+serial+". Stock balance is unchanged until review/approval.","ok");
+  $("photo").value="";file=null;$("preview").style.display="none";$("serial").value="";$("qty").value="1";$("product").value="";$("match").classList.add("hidden");$("modelStatus").textContent="Ready for next product.";
+ }catch(e){say(e.message||String(e),"err")}
+};
+load().catch(e=>say(e.message||String(e),"err"));
