@@ -43,7 +43,7 @@ async function refreshStockDashboard(){
  try{
   const {data,error}=await db.from("stock_photo_entries").select("*").order("created_at",{ascending:false}).limit(300);
   if(error)throw error;
-  const rows=data||[],pending=rows.filter(x=>String(x.status||"").toLowerCase()==="pending"),approved=rows.filter(x=>String(x.status||"").toLowerCase()==="approved");
+  const rows=data||[],pending=rows.filter(x=>String(x.status||"").toLowerCase()==="pending"),approved=rows.filter(x=>String(x.status||"").toLowerCase()==="confirmed");
   $("pendingCount").textContent=pending.length;$("pendingQty").textContent=pending.reduce((n,x)=>n+Number(x.quantity||0),0);
   $("approvedCount").textContent=approved.length;$("approvedQty").textContent=approved.reduce((n,x)=>n+Number(x.quantity||0),0);
   box.innerHTML=rows.length?rows.map(x=>{const p=products.find(y=>y.id===x.product_id),b=[...$("branch").options].find(y=>y.value===x.branch_id);return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;margin:8px 0"><b>'+esc(p?.product_name||x.detected_product_name||"Product")+'</b><div>'+esc(b?.text||"Branch")+' · Qty: '+esc(x.quantity||0)+'</div><div class="small">'+esc(String(x.status||"unknown").toUpperCase())+(x.created_at?' · '+esc(new Date(x.created_at).toLocaleString()):"")+'</div></div>'}).join(""):"இன்னும் Stock Entry இல்லை.";
@@ -131,17 +131,18 @@ $("save").onclick=async()=>{
   if(!$("product").value)throw Error("Product was not matched. Select the product from the list.");
   if(!file)throw Error("Take/select a clear product label photo.");
   const qty=Number($("qty").value);if(!Number.isInteger(qty)||qty<1)throw Error("Quantity must be a whole number above zero.");
+  if(qty!==1)throw Error("Serial tracking currently records one serial number per entry. Set Quantity to 1 for each serialized product.");
   const serial=$("serial").value.trim();if(!serial)throw Error("Scan or enter the serial barcode number.");
   const product=products.find(x=>x.id===$("product").value);if(!product)throw Error("Selected product not found.");
   const ext=(file.name.split(".").pop()||"jpg").replace(/[^a-z0-9]/gi,"").toLowerCase();
   const path=BUSINESS+"/"+$("branch").value+"/"+crypto.randomUUID()+"."+ext;
   say("Uploading product photo…");let r=await db.storage.from(BUCKET).upload(path,file,{contentType:file.type||"image/jpeg"});if(r.error)throw r.error;
-  say("Saving stock entry…");
-  // Keep serial and model together in the existing text field; no database migration is required.
+  say("Saving entry and updating live stock…");
+  // One server-side transaction creates the confirmed entry, stock movement and serial.
   const details="Model: "+(product.model||product.product_name)+" | Serial: "+serial;
-  r=await db.from("stock_photo_entries").insert({business_id:BUSINESS,branch_id:$("branch").value,product_id:product.id,photo_path:path,detected_product_name:details,quantity:qty,status:"pending",created_by:user.id});
+  r=await db.rpc("ak_nexus_save_stock_entry",{p_business_id:BUSINESS,p_branch_id:$("branch").value,p_product_id:product.id,p_photo_path:path,p_detected_product_name:details,p_quantity:qty,p_serial_number:serial});
   if(r.error){await db.storage.from(BUCKET).remove([path]);throw r.error}
-  say("Saved as PENDING. Product: "+product.product_name+" | Serial: "+serial+". Stock balance is unchanged until review/approval.","ok");
+  say("SUCCESS: Stock entry confirmed and live stock updated. Product: "+product.product_name+" | Serial: "+serial+" | Qty: "+qty,"ok");
   await refreshStockDashboard();
   $("photo").value="";file=null;$("preview").style.display="none";$("serial").value="";$("qty").value="1";$("product").value="";$("match").classList.add("hidden");$("modelStatus").textContent="Ready for next product.";
  }catch(e){say(e.message||String(e),"err")}
