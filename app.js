@@ -36,6 +36,17 @@ async function load(){
  $("product").innerHTML='<option value="">Select product</option>'+products.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.product_name)+(x.model?' · '+esc(x.model):'')+'</option>').join("");
  say("Logged in. Take a clear photo of the model label, then scan its serial barcode.","ok");
 }
+async function refreshStockDashboard(){
+ const box=$("stockRows");box.textContent="Loading entries…";
+ try{
+  const {data,error}=await db.from("stock_photo_entries").select("*").order("created_at",{ascending:false}).limit(300);
+  if(error)throw error;
+  const rows=data||[],pending=rows.filter(x=>String(x.status||"").toLowerCase()==="pending"),approved=rows.filter(x=>String(x.status||"").toLowerCase()==="approved");
+  $("pendingCount").textContent=pending.length;$("pendingQty").textContent=pending.reduce((n,x)=>n+Number(x.quantity||0),0);
+  $("approvedCount").textContent=approved.length;$("approvedQty").textContent=approved.reduce((n,x)=>n+Number(x.quantity||0),0);
+  box.innerHTML=rows.length?rows.map(x=>{const p=products.find(y=>y.id===x.product_id),b=[...$("branch").options].find(y=>y.value===x.branch_id);return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;margin:8px 0"><b>'+esc(p?.product_name||x.detected_product_name||"Product")+'</b><div>'+esc(b?.text||"Branch")+' · Qty: '+esc(x.quantity||0)+'</div><div class="small">'+esc(String(x.status||"unknown").toUpperCase())+(x.created_at?' · '+esc(new Date(x.created_at).toLocaleString()):"")+'</div></div>'}).join(""):"இன்னும் Stock Entry இல்லை.";
+ }catch(e){box.textContent="Dashboard load failed: "+(e.message||e)}
+}
 async function makeSmallOcrImage(source){
  const bitmap=await createImageBitmap(source);
  const scale=Math.min(1,1280/Math.max(bitmap.width,bitmap.height));
@@ -109,6 +120,7 @@ $("scan").onclick=async()=>{
 };
 $("stopScan").onclick=stopScanner;
 $("loginBtn").onclick=async()=>{const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)return say(error.message,"err");try{await load()}catch(e){say(e.message,"err")}};
+$("refreshStock").onclick=refreshStockDashboard;
 $("logout").onclick=async()=>{await stopScanner();await db.auth.signOut();await load();say("Logged out.")};
 $("save").onclick=async()=>{
  try{
@@ -128,6 +140,7 @@ $("save").onclick=async()=>{
   r=await db.from("stock_photo_entries").insert({business_id:BUSINESS,branch_id:$("branch").value,product_id:product.id,photo_path:path,detected_product_name:details,quantity:qty,status:"pending",created_by:user.id});
   if(r.error){await db.storage.from(BUCKET).remove([path]);throw r.error}
   say("Saved as PENDING. Product: "+product.product_name+" | Serial: "+serial+". Stock balance is unchanged until review/approval.","ok");
+  await refreshStockDashboard();
   $("photo").value="";file=null;$("preview").style.display="none";$("serial").value="";$("qty").value="1";$("product").value="";$("match").classList.add("hidden");$("modelStatus").textContent="Ready for next product.";
  }catch(e){say(e.message||String(e),"err")}
 };
