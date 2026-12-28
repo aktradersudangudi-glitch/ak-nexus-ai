@@ -11,8 +11,8 @@ $("photo").onchange=e=>{file=e.target.files?.[0]||null;if(file){$("preview").src
 async function refresh(){const {data:{session}}=await db.auth.getSession();$("login").classList.toggle("hidden",!!session);$("entry").classList.toggle("hidden",!session);if(!session)return;
 const {data:b,error:be}=await db.from("branches").select("id,name").order("name");if(be)throw be;
 $("branch").innerHTML='<option value="">Select branch</option>'+(b||[]).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("");
-const {data:p,error:pe}=await db.from("products").select("id,name").order("name").limit(1000);if(pe)throw pe;
-$("product").innerHTML='<option value="">Select product</option>'+(p||[]).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("");
+const {data:p,error:pe}=await db.from("products").select("id,product_name").order("product_name").limit(1000)
+$("product").innerHTML='<option value="">Select product</option>'+(p||[]).map(x=>`<option value="${x.id}">${esc(x.product_name)}</option>`).join("");
 say("Logged in. Select branch, take photo, verify product and quantity, then save.","ok")}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 $("loginBtn").onclick=async()=>{if(!ready)return say("Add Supabase anon/publishable key in app.js first.","err");const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)return say(error.message,"err");try{await refresh()}catch(e){say(e.message,"err")}};
