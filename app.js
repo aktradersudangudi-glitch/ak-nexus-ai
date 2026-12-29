@@ -130,6 +130,14 @@ $("loginBtn").onclick=async()=>{const {error}=await db.auth.signInWithPassword({
 $("forgotBtn").onclick=async()=>{const email=$("email").value.trim();if(!email){$("resetStatus").textContent="முதலில் Login Email-ஐ உள்ளிடுங்கள்.";return;} $("forgotBtn").disabled=true;$("resetStatus").textContent="Reset link அனுப்பப்படுகிறது…";try{const redirectTo=window.location.origin+window.location.pathname+"?reset=1";const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo});if(error)throw error;$("resetStatus").textContent="Reset link உங்கள் Email-க்கு அனுப்பப்பட்டது. Inbox / Spam பார்க்கவும்."; }catch(e){$("resetStatus").textContent="Reset அனுப்ப முடியவில்லை: "+(e.message||e);}finally{$("forgotBtn").disabled=false;}};
 $("updatePassword").onclick=async()=>{const password=$("newPassword").value;if(password.length<8){$("resetStatus").textContent="குறைந்தது 8 எழுத்துகள் கொண்ட password அமைக்கவும்.";return;}const {error}=await db.auth.updateUser({password});if(error){$("resetStatus").textContent="Password update failed: "+error.message;return;}$("resetBox").classList.add("hidden");$("resetStatus").textContent="புதிய password அமைக்கப்பட்டது. இப்போது Login செய்யலாம்.";await db.auth.signOut();};
 db.auth.onAuthStateChange((event)=>{if(event==="PASSWORD_RECOVERY"){$("resetBox").classList.remove("hidden");$("login").classList.add("hidden");$("resetStatus").textContent="புதிய password அமைக்கவும்.";}});
+(async()=>{
+ const isRecovery=new URLSearchParams(window.location.search).get("reset")==="1"||window.location.hash.includes("type=recovery");
+ if(!isRecovery)return;
+ const {data:{session},error}=await db.auth.getSession();
+ if(error){$("resetStatus").textContent="Reset session error: "+error.message;return;}
+ if(session){$("resetBox").classList.remove("hidden");$("login").classList.add("hidden");$("resetStatus").textContent="புதிய password அமைக்கவும்.";}
+ else{$("resetStatus").textContent="Reset link திறந்தது; ஆனால் recovery session கிடைக்கவில்லை. Email-ல் வந்த மிகச் சமீபத்திய link-ஐ மீண்டும் திறக்கவும்.";}
+})();
 
 $("topLogout").onclick=async()=>{await db.auth.signOut();location.reload();};
 $("refreshStock").onclick=refreshStockDashboard;
