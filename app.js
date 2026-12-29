@@ -35,6 +35,8 @@ async function load(){
  const {data:p,error:pe}=await db.from("products").select("id,product_name,model,sku").order("product_name").limit(2000);if(pe)throw pe;products=p||[];
  $("product").innerHTML='<option value="">Select product</option>'+products.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.product_name)+(x.model?' · '+esc(x.model):'')+'</option>').join("");
  $("stockDashboard").classList.remove("hidden");
+ $("aiManager").classList.remove("hidden");
+ $("aiBranch").innerHTML='<option value="">All Branches</option>'+(b||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("");
  await refreshStockDashboard();
  say("Logged in. Take a clear photo of the model label, then scan its serial barcode.","ok");
 }
@@ -147,4 +149,25 @@ $("save").onclick=async()=>{
   $("photo").value="";file=null;$("preview").style.display="none";$("serial").value="";$("qty").value="1";$("product").value="";$("match").classList.add("hidden");$("modelStatus").textContent="Ready for next product.";
  }catch(e){say(e.message||String(e),"err")}
 };
+
+function addAiMessage(label, content, cls="") {
+ const wrap=document.createElement("div");wrap.style.cssText="margin:8px 0;padding:9px;border-radius:10px;background:"+(cls==="user"?"#e8f0ff":"#ecfdf5");
+ const head=document.createElement("b");head.textContent=label;head.style.display="block";
+ const body=document.createElement("div");body.style.whiteSpace="pre-wrap";body.textContent=content;
+ wrap.append(head,body);$("aiMessages").append(wrap);$("aiMessages").scrollTop=$("aiMessages").scrollHeight;
+}
+async function askAkAi(){
+ const question=$("aiQuestion").value.trim();if(!question)return;
+ addAiMessage("நீங்கள்",question,"user");$("aiQuestion").value="";$("aiAsk").disabled=true;$("aiAsk").textContent="AI பதில் தயாரிக்கிறது…";
+ try{
+  const {data,error}=await db.functions.invoke("ak-nexus-ai",{body:{question,branch_id:$("aiBranch").value||null}});
+  if(error)throw error;
+  if(data?.error)throw new Error(data.error);
+  addAiMessage("AK NEXUS AI",data?.answer||"பதில் கிடைக்கவில்லை.");
+ }catch(e){addAiMessage("AI இணைப்பு",e.message||String(e));}
+ finally{$("aiAsk").disabled=false;$("aiAsk").textContent="Ask AK AI";}
+}
+$("aiAsk").onclick=askAkAi;
+$("aiQuestion").addEventListener("keydown",e=>{if(e.key==="Enter")askAkAi()});
+
 load().catch(e=>say(e.message||String(e),"err"));
