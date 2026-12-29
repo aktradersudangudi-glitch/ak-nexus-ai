@@ -170,4 +170,52 @@ async function askAkAi(){
 $("aiAsk").onclick=askAkAi;
 $("aiQuestion").addEventListener("keydown",e=>{if(e.key==="Enter")askAkAi()});
 
-load().catch(e=>say(e.message||String(e),"err"));
+
+async function readVyaparReport(file, branchLabel) {
+ if(!file) throw new Error(branchLabel+" report தேர்வு செய்யப்படவில்லை.");
+ const XLSX = await import("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm");
+ const bytes = await file.arrayBuffer();
+ const wb = XLSX.read(bytes, {type:"array"});
+ if(!wb.SheetNames?.length) throw new Error(branchLabel+": Excel sheet கிடைக்கவில்லை.");
+ const sheet = wb.Sheets[wb.SheetNames[0]];
+ const grid = XLSX.utils.sheet_to_json(sheet, {header:1, defval:"", raw:true});
+ if(!grid.length) throw new Error(branchLabel+": Report காலியாக உள்ளது.");
+ const normHead = v => String(v||"").toLowerCase().replace(/[^a-z0-9தமிழ்அஆஇஈஉஊஎஏஐஒஓகசடதநபமயரலவழளறனீுூெேைொோ்]/g,"");
+ let headerRow=-1, nameCol=-1, qtyCol=-1, modelCol=-1;
+ for(let i=0;i<Math.min(grid.length,15);i++){
+  const h=grid[i].map(normHead);
+  const n=h.findIndex(x=>/(itemname|productname|item|product|particulars|stockitem|பொருள்பொருள்பெயர்|பொருள்)/.test(x));
+  const q=h.findIndex(x=>/(closingstock|closingqty|stockquantity|quantity|qty|availableqty|balanceqty|முடிவுஇருப்பு|இருப்பு|அளவு)/.test(x));
+  if(n>=0 && q>=0){headerRow=i;nameCol=n;qtyCol=q;modelCol=h.findIndex(x=>/(model|modelno|sku|itemcode|hsn)/.test(x));break;}
+ }
+ if(headerRow<0) return {branch:branchLabel, file:file.name, error:"Header row / Product Name / Closing Stock column தானாக கண்டுபிடிக்க முடியவில்லை.", headers:grid.slice(0,8).map(r=>r.map(v=>String(v)).join(" | "))};
+ const rows=[];
+ for(const row of grid.slice(headerRow+1)){
+  const name=String(row[nameCol]||"").trim();
+  const qty=Number(String(row[qtyCol]??"").replace(/,/g,"").trim());
+  if(name && Number.isFinite(qty)) rows.push({name,model:modelCol>=0?String(row[modelCol]||"").trim():"",qty});
+ }
+ return {branch:branchLabel,file:file.name,rows,rowCount:rows.length,totalQty:rows.reduce((s,x)=>s+x.qty,0),headers:grid[headerRow].map(v=>String(v))};
+}
+$("vyPreview").onclick=async()=>{
+ const out=$("vyResult");const btn=$("vyPreview");btn.disabled=true;btn.textContent="Reading reports…";out.textContent="Excel / CSV files படிக்கப்படுகிறது…";
+ try{
+  const [u,t]=await Promise.all([
+   readVyaparReport($("vyUdangudi").files[0],"Udangudi"),
+   readVyaparReport($("vyTiruchendur").files[0],"Tiruchendur")
+  ]);
+  const reports=[u,t];
+  if(reports.some(x=>x.error)){
+   out.textContent=reports.map(x=>x.branch+": "+(x.error||"OK")+(x.headers?"\nமுதல் வரிசைகள்: "+x.headers.join("\n"):"")).join("\n\n");
+   return;
+  }
+  const lines=reports.map(x=>x.branch+"\nFile: "+x.file+"\nProducts/rows: "+x.rowCount+"\nTotal quantity: "+x.totalQty);
+  const all=new Map();
+  for(const report of reports) for(const row of report.rows){const key=(row.name+" "+row.model).toLowerCase().replace(/\s+/g," ").trim();const v=all.get(key)||{name:row.name,model:row.model,u:0,t:0};v[report.branch==="Udangudi"?"u":"t"]+=row.qty;all.set(key,v);}
+  const sample=[...all.values()].slice(0,12).map(x=>x.name+(x.model?" ("+x.model+")":"")+" | Udangudi: "+x.u+" | Tiruchendur: "+x.t);
+  out.textContent="READ-ONLY PREVIEW SUCCESS\n\n"+lines.join("\n\n")+"\n\nCombined distinct item keys: "+all.size+"\n\nFirst items:\n"+(sample.join("\n")||"No rows")+
+   "\n\nகுறிப்பு: இது கோப்பிலிருந்து வாசித்த Preview மட்டுமே. Database-ல் சேமிக்கப்படவில்லை; Stock மாற்றப்படவில்லை. Column mapping-ஐ உறுதி செய்த பிறகே அடுத்த Import கட்டம் செய்யப்படும்.";
+ }catch(e){out.textContent="Report read failed: "+(e.message||String(e))}
+ finally{btn.disabled=false;btn.textContent="Preview Both Stock Reports"}
+};
+\nload().catch(e=>say(e.message||String(e),"err"));
