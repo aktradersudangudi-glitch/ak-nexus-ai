@@ -124,6 +124,11 @@ $("scan").onclick=async()=>{
 };
 $("stopScan").onclick=stopScanner;
 $("loginBtn").onclick=async()=>{const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)return say(error.message,"err");try{await load()}catch(e){say(e.message,"err")}};
+
+$("forgotBtn").onclick=async()=>{const email=$("email").value.trim();if(!email){$("resetStatus").textContent="முதலில் Login Email-ஐ உள்ளிடுங்கள்.";return;} $("forgotBtn").disabled=true;$("resetStatus").textContent="Reset link அனுப்பப்படுகிறது…";try{const redirectTo=window.location.origin+window.location.pathname+"?reset=1";const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo});if(error)throw error;$("resetStatus").textContent="Reset link உங்கள் Email-க்கு அனுப்பப்பட்டது. Inbox / Spam பார்க்கவும்."; }catch(e){$("resetStatus").textContent="Reset அனுப்ப முடியவில்லை: "+(e.message||e);}finally{$("forgotBtn").disabled=false;}};
+$("updatePassword").onclick=async()=>{const password=$("newPassword").value;if(password.length<8){$("resetStatus").textContent="குறைந்தது 8 எழுத்துகள் கொண்ட password அமைக்கவும்.";return;}const {error}=await db.auth.updateUser({password});if(error){$("resetStatus").textContent="Password update failed: "+error.message;return;}$("resetBox").classList.add("hidden");$("resetStatus").textContent="புதிய password அமைக்கப்பட்டது. இப்போது Login செய்யலாம்.";await db.auth.signOut();};
+db.auth.onAuthStateChange((event)=>{if(event==="PASSWORD_RECOVERY"){$("resetBox").classList.remove("hidden");$("login").classList.add("hidden");$("resetStatus").textContent="புதிய password அமைக்கவும்.";}});
+
 $("refreshStock").onclick=refreshStockDashboard;
 $("logout").onclick=async()=>{await stopScanner();await db.auth.signOut();await load();say("Logged out.")};
 $("save").onclick=async()=>{
