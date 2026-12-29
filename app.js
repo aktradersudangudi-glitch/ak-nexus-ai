@@ -235,4 +235,4 @@ $("vyPreview").onclick=async()=>{
  }catch(e){out.textContent="Report read failed: "+(e.message||String(e))}
  finally{btn.disabled=false;btn.textContent="Preview Both Stock Reports"}
 };
-\nload().catch(e=>say(e.message||String(e),"err"));
+load().catch(e=>say(e.message||String(e),"err"));
