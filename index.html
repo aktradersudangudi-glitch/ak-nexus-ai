@@ -24,4 +24,28 @@
 <label>Quantity</label><input id="qty" type="number" min="1" step="1" value="1">
 <button id="save">Save Stock Entry</button><p class="small">Save செய்ததும் entry Confirmed ஆகி Live Stock உடனடியாக update ஆகும். ஒவ்வொரு Serial Number-க்கும் Quantity 1 பதிவு செய்யவும்.</p><button class="secondary" id="logout">Logout</button></section>
 <section class="card"><div id="status" class="status">Please login to continue.</div></section>
-</main><script>document.addEventListener("DOMContentLoaded",()=>{const galleryButton=document.getElementById("choosePhoto");const cameraButton=document.getElementById("takePhoto");const galleryInput=document.getElementById("photo");const cameraInput=document.getElementById("cameraFile");if(galleryButton&&galleryInput)galleryButton.addEventListener("click",()=>galleryInput.click());if(cameraButton&&cameraInput)cameraButton.addEventListener("click",()=>cameraInput.click());if(cameraInput&&galleryInput)cameraInput.addEventListener("change",async()=>{const file=cameraInput.files&&cameraInput.files[0];if(!file)return;try{if(typeof window.setProductPhotoFile==="function"){await window.setProductPhotoFile(file);}else{const transfer=new DataTransfer();transfer.items.add(file);galleryInput.files=transfer.files;galleryInput.dispatchEvent(new Event("change",{bubbles:true}));}}catch(error){alert("Photo add செய்ய முடியவில்லை: "+(error.message||error));}finally{cameraInput.value="";}});});</script><script type="module" src="app.js?v=resetfix3"></script></body></html>
+</main><script>document.addEventListener("DOMContentLoaded",()=>{const galleryButton=document.getElementById("choosePhoto");const cameraButton=document.getElementById("takePhoto");const galleryInput=document.getElementById("photo");const cameraInput=document.getElementById("cameraFile");if(galleryButton&&galleryInput)galleryButton.addEventListener("click",()=>galleryInput.click());if(cameraButton&&cameraInput)cameraButton.addEventListener("click",()=>cameraInput.click());if(cameraInput&&galleryInput)cameraInput.addEventListener("change",async()=>{const file=cameraInput.files&&cameraInput.files[0];if(!file)return;try{if(typeof window.setProductPhotoFile==="function"){await window.setProductPhotoFile(file);}else{const transfer=new DataTransfer();transfer.items.add(file);galleryInput.files=transfer.files;galleryInput.dispatchEvent(new Event("change",{bubbles:true}));}}catch(error){alert("Photo add செய்ய முடியவில்லை: "+(error.message||error));}finally{cameraInput.value="";}});});</script><script type="module" src="app.js?v=resetfix3"></script>
+<script>
+document.addEventListener("DOMContentLoaded",function(){
+ const button=document.getElementById("forgotBtn");
+ const emailInput=document.getElementById("email");
+ const status=document.getElementById("resetStatus");
+ if(!button||!emailInput||!status)return;
+ button.addEventListener("click",async function(){
+  const email=emailInput.value.trim();
+  if(!email){status.textContent="முதலில் உங்கள் Login Email-ஐ உள்ளிடுங்கள்.";return;}
+  button.disabled=true;status.textContent="Password Reset Link அனுப்பப்படுகிறது…";
+  try{
+   const redirect=encodeURIComponent(window.location.origin+window.location.pathname+"?reset=1");
+   const response=await fetch("https://gcafguwrtmnfiurjsafm.supabase.co/auth/v1/recover?redirect_to="+redirect,{
+    method:"POST",
+    headers:{"Content-Type":"application/json","apikey":"sb_publishable_hMAAt5G7G8Wiz5n2ch8htQ_yYssNKR5"},
+    body:JSON.stringify({email:email})
+   });
+   if(!response.ok){let detail="HTTP "+response.status;try{const data=await response.json();detail=data.msg||data.message||data.error_description||detail;}catch(e){}throw new Error(detail);}
+   status.textContent="Reset Link அனுப்பும் கோரிக்கை வெற்றிகரமாக அனுப்பப்பட்டது. Inbox / Spam பார்க்கவும்.";
+  }catch(error){status.textContent="Reset அனுப்ப முடியவில்லை: "+(error.message||String(error));}
+  finally{button.disabled=false;}
+ });
+});
+</script></body></html>
