@@ -173,17 +173,21 @@ function addAiMessage(label, content, cls="") {
  wrap.append(head,body);$("aiMessages").append(wrap);$("aiMessages").scrollTop=$("aiMessages").scrollHeight;
 }
 async function askAkAi(){
- const question=$("aiQuestion").value.trim();if(!question)return;
- addAiMessage("நீங்கள்",question,"user");$("aiQuestion").value="";$("aiAsk").disabled=true;$("aiAsk").textContent="AI பதில் தயாரிக்கிறது…";
+ const button=$("aiAsk");
+ if(button.dataset.busy==="1")return;
+ const question=$("aiQuestion").value.trim();
+ if(!question){addAiMessage("AK NEXUS AI","முதலில் உங்கள் கேள்வியை உள்ளிடுங்கள்.");$("aiQuestion").focus();return;}
+ button.dataset.busy="1";
+ addAiMessage("நீங்கள்",question,"user");$("aiQuestion").value="";button.disabled=true;button.textContent="AI பதில் தயாரிக்கிறது…";
  try{
   const {data,error}=await db.functions.invoke("ak-nexus-ai",{body:{question,branch_id:$("aiBranch").value||null}});
   if(error)throw error;
   if(data?.error)throw new Error(data.error);
   addAiMessage("AK NEXUS AI",data?.answer||"பதில் கிடைக்கவில்லை.");
  }catch(e){addAiMessage("AI இணைப்பு",e.message||String(e));}
- finally{$("aiAsk").disabled=false;$("aiAsk").textContent="Ask AK AI";}
+ finally{button.dataset.busy="0";button.disabled=false;button.textContent="Ask AK AI";}
 }
-$("aiAsk").onclick=askAkAi;
+$("aiAsk").addEventListener("click",event=>{event.preventDefault();askAkAi().catch(error=>addAiMessage("AI இணைப்பு",error.message||String(error)));});
 $("aiQuestion").addEventListener("keydown",e=>{if(e.key==="Enter")askAkAi()});
 
 
