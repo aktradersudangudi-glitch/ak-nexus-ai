@@ -209,12 +209,24 @@ $("vyPreview").onclick=async()=>{
    out.textContent=reports.map(x=>x.branch+": "+(x.error||"OK")+(x.headers?"\nமுதல் வரிசைகள்: "+x.headers.join("\n"):"")).join("\n\n");
    return;
   }
-  const lines=reports.map(x=>x.branch+"\nFile: "+x.file+"\nProducts/rows: "+x.rowCount+"\nTotal quantity: "+x.totalQty);
+  const lines=reports.map(x=>x.branch+"\\nFile: "+x.file+"\\nProducts/rows: "+x.rowCount+"\\nTotal quantity: "+x.totalQty);
   const all=new Map();
-  for(const report of reports) for(const row of report.rows){const key=(row.name+" "+row.model).toLowerCase().replace(/\s+/g," ").trim();const v=all.get(key)||{name:row.name,model:row.model,u:0,t:0};v[report.branch==="Udangudi"?"u":"t"]+=row.qty;all.set(key,v);}
-  const sample=[...all.values()].slice(0,12).map(x=>x.name+(x.model?" ("+x.model+")":"")+" | Udangudi: "+x.u+" | Tiruchendur: "+x.t);
-  out.textContent="READ-ONLY PREVIEW SUCCESS\n\n"+lines.join("\n\n")+"\n\nCombined distinct item keys: "+all.size+"\n\nFirst items:\n"+(sample.join("\n")||"No rows")+
-   "\n\nகுறிப்பு: இது கோப்பிலிருந்து வாசித்த Preview மட்டுமே. Database-ல் சேமிக்கப்படவில்லை; Stock மாற்றப்படவில்லை. Column mapping-ஐ உறுதி செய்த பிறகே அடுத்த Import கட்டம் செய்யப்படும்.";
+  for(const report of reports) for(const row of report.rows){
+   const key=(row.name+" "+row.model).toLowerCase().replace(/\\s+/g," ").trim();
+   const v=all.get(key)||{name:row.name,model:row.model,u:0,t:0,rows:0};
+   v[report.branch==="Udangudi"?"u":"t"]+=row.qty;v.rows++;all.set(key,v);
+  }
+  const items=[...all.values()];
+  const negatives=reports.flatMap(x=>x.rows.filter(y=>y.qty<0).map(y=>x.branch+": "+y.name+" = "+y.qty));
+  const dupes=items.filter(x=>x.rows>1);
+  const linesOut=items.slice(0,18).map(x=>x.name+(x.model?" ("+x.model+")":"")+" | UDI: "+x.u+" | TCR: "+x.t+" | Total: "+(x.u+x.t));
+  const delta=items.filter(x=>x.u!==0&&x.t!==0).filter(x=>x.u!==x.t).length;
+  const csvRows=[["Product","Model","Udangudi Qty","Tiruchendur Qty","Combined Qty"],...items.map(x=>[x.name,x.model,x.u,x.t,x.u+x.t])];
+  const csv=csvRows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\\n");
+  const download=document.createElement("a");download.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));download.download="AK_NEXUS_Vyapar_Stock_Comparison.csv";download.textContent="⬇ Download comparison CSV";download.style.cssText="display:inline-block;margin-top:12px;padding:10px 12px;background:#1457d9;color:white;border-radius:9px;text-decoration:none;font-weight:700";
+  out.textContent="READ-ONLY COMPARISON PREVIEW\\n\\n"+lines.join("\\n\\n")+"\\n\\nCombined distinct item keys: "+items.length+"\\nProducts with different branch quantities (both branches have stock): "+delta+"\\nNegative stock rows: "+negatives.length+"\\nPossible duplicate item-name/model rows: "+dupes.length+"\\n\\nFirst items:\\n"+(linesOut.join("\\n")||"No rows")+"\\n\\nNegative stock examples:\\n"+(negatives.slice(0,10).join("\\n")||"None")+
+   "\\n\\nகுறிப்பு: இரு report-களின் Preview மட்டுமே. Product name/model match தானியங்கி ஒப்பீடு; ஒரே பொருளுக்கு பெயர் வேறுபட்டால் தனி item ஆகத் தோன்றலாம். Database-ல் சேமிக்கப்படவில்லை; Vyapar அல்லது AK NEXUS Stock மாற்றப்படவில்லை.";
+  out.appendChild(document.createElement("br"));out.appendChild(download);
  }catch(e){out.textContent="Report read failed: "+(e.message||String(e))}
  finally{btn.disabled=false;btn.textContent="Preview Both Stock Reports"}
 };
