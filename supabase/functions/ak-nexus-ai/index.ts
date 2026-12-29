@@ -1,0 +1,79 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return new Response(JSON.stringify({ error: "POST required" }), { status: 405, headers: { ...cors, "Content-Type": "application/json" } });
+
+  try {
+    const auth = req.headers.get("Authorization");
+    if (!auth) throw new Error("Login required");
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+    const openaiKey = Deno.env.get("OPENAI_API_KEY");
+    if (!openaiKey) throw new Error("AI service is not configured yet. Add OPENAI_API_KEY as a Supabase Edge Function secret.");
+
+    const db = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: auth } } });
+    const { data: { user }, error: userError } = await db.auth.getUser();
+    if (userError || !user) throw new Error("Please login again.");
+
+    const body = await req.json();
+    const question = String(body.question || "").trim().slice(0, 1500);
+    const branchId = body.branch_id ? String(body.branch_id) : null;
+    if (!question) throw new Error("Please type your question.");
+
+    // Read-only business context. RLS remains enforced through the signed-in user's JWT.
+    let stockQuery = db.from("stock_balances").select("branch_id,product_id,quantity").limit(500);
+    if (branchId) stockQuery = stockQuery.eq("branch_id", branchId);
+    const [branchesRes, productsRes, stockRes, movementsRes] = await Promise.all([
+      db.from("branches").select("id,name").limit(50),
+      db.from("products").select("id,product_name,model,sku").limit(500),
+      stockQuery,
+      db.from("stock_movements").select("branch_id,product_id,movement_type,quantity,movement_date").order("movement_date", { ascending: false }).limit(100)
+    ]);
+    for (const r of [branchesRes, productsRes, stockRes, movementsRes]) if (r.error) throw r.error;
+
+    const branchNames = Object.fromEntries((branchesRes.data || []).map((x:any) => [x.id, x.name]));
+    const productNames = Object.fromEntries((productsRes.data || []).map((x:any) => [x.id, { name: x.product_name, model: x.model }]));
+    const stock = (stockRes.data || []).map((x:any) => ({
+      branch: branchNames[x.branch_id] || "Branch",
+      product: productNames[x.product_id]?.name || "Product",
+      model: productNames[x.product_id]?.model || "",
+      quantity: x.quantity
+    }));
+    const movements = (movementsRes.data || []).filter((x:any) => !branchId || x.branch_id === branchId).map((x:any) => ({
+      date: x.movement_date,
+      branch: branchNames[x.branch_id] || "Branch",
+      product: productNames[x.product_id]?.name || "Product",
+      type: x.movement_type,
+      quantity: x.quantity
+    }));
+
+    const prompt = `You are AK NEXUS AI, the Tamil-first business assistant for AK TRADERS, a CCTV sales, service and installation business with Udangudi and Tiruchendur branches. Reply simply in the user's language, usually Tamil. Use only the supplied data for factual business figures. If data is missing, say it is not available; never invent sales, profit, expenses, customers, AMC or stock. Current available context is limited to product stock balances and recent stock movements. Do not claim to make changes. You are read-only. For purchases, payments, customer messages or stock changes, explain that the user must use the relevant screen and confirm. Keep answers concise.
+
+BUSINESS DATA JSON:
+${JSON.stringify({ branches: branchesRes.data, stock, recent_stock_movements: movements })}
+`;
+
+    const ai = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${openaiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "gpt-4.1-mini",
+        temperature: 0.2,
+        messages: [{ role: "system", content: prompt }, { role: "user", content: question }]
+      })
+    });
+    const result = await ai.json();
+    if (!ai.ok) throw new Error(result.error?.message || "AI request failed.");
+    const answer = result.choices?.[0]?.message?.content || "மன்னிக்கவும், பதில் கிடைக்கவில்லை.";
+    return new Response(JSON.stringify({ answer }), { headers: { ...cors, "Content-Type": "application/json" } });
+  } catch (e) {
+    return new Response(JSON.stringify({ error: e.message || "Unexpected error" }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
+  }
+});
