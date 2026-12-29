@@ -28,6 +28,8 @@ function chooseProduct(modelText){
  return score>=8?best:null;
 }
 async function load(){
+ const hasSession=!!(await db.auth.getSession()).data.session;
+ const toolsBox=$("sessionTools");if(toolsBox)toolsBox.classList.toggle("hidden",!hasSession);
  const {data:{session},error}=await db.auth.getSession();if(error)throw error;
  $("login").classList.toggle("hidden",!!session);$("entry").classList.toggle("hidden",!session);if(!session)return;
  const {data:b,error:be}=await db.from("branches").select("id,name").order("name");if(be)throw be;
@@ -129,6 +131,7 @@ $("forgotBtn").onclick=async()=>{const email=$("email").value.trim();if(!email){
 $("updatePassword").onclick=async()=>{const password=$("newPassword").value;if(password.length<8){$("resetStatus").textContent="குறைந்தது 8 எழுத்துகள் கொண்ட password அமைக்கவும்.";return;}const {error}=await db.auth.updateUser({password});if(error){$("resetStatus").textContent="Password update failed: "+error.message;return;}$("resetBox").classList.add("hidden");$("resetStatus").textContent="புதிய password அமைக்கப்பட்டது. இப்போது Login செய்யலாம்.";await db.auth.signOut();};
 db.auth.onAuthStateChange((event)=>{if(event==="PASSWORD_RECOVERY"){$("resetBox").classList.remove("hidden");$("login").classList.add("hidden");$("resetStatus").textContent="புதிய password அமைக்கவும்.";}});
 
+$("topLogout").onclick=async()=>{await db.auth.signOut();location.reload();};
 $("refreshStock").onclick=refreshStockDashboard;
 $("logout").onclick=async()=>{await stopScanner();await db.auth.signOut();await load();say("Logged out.")};
 $("save").onclick=async()=>{
