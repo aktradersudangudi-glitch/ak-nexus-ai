@@ -1,5 +1,6 @@
 -- AK NEXUS AI: Sales, Purchase and Expenses foundation
--- Run once in Supabase SQL Editor. Existing stock/photo tables are not modified.
+-- Run once in Supabase SQL Editor. This migration records financial entries only.
+-- It deliberately does NOT write to stock_movements or change Vyapar/master stock.
 create table if not exists public.ak_sales (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null,
@@ -107,8 +108,6 @@ begin
  returning id into v_sale_id;
  insert into public.ak_sale_items(sale_id,business_id,branch_id,product_id,quantity,unit_price,line_total)
  values(v_sale_id,p_business_id,p_branch_id,p_product_id,p_quantity,p_unit_price,v_subtotal);
- insert into public.stock_movements(business_id,branch_id,product_id,movement_type,quantity,reference_no,notes,created_by,movement_date)
- values(p_business_id,p_branch_id,p_product_id,'sale_out',p_quantity,v_sale_id::text,'AK NEXUS AI Sale',auth.uid(),coalesce(p_sale_date,current_date));
  return v_sale_id;
 end; $$;
 
@@ -128,8 +127,6 @@ begin
  returning id into v_purchase_id;
  insert into public.ak_purchase_items(purchase_id,business_id,branch_id,product_id,quantity,unit_cost,line_total)
  values(v_purchase_id,p_business_id,p_branch_id,p_product_id,p_quantity,p_unit_cost,v_total);
- insert into public.stock_movements(business_id,branch_id,product_id,movement_type,quantity,reference_no,notes,created_by,movement_date)
- values(p_business_id,p_branch_id,p_product_id,'purchase_in',p_quantity,v_purchase_id::text,'AK NEXUS AI Purchase',auth.uid(),coalesce(p_purchase_date,current_date));
  return v_purchase_id;
 end; $$;
 
