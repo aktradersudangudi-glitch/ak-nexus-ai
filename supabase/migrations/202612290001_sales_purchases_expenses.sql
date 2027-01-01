@@ -76,20 +76,35 @@ alter table public.ak_purchases enable row level security;
 alter table public.ak_purchase_items enable row level security;
 alter table public.ak_expenses enable row level security;
 
-drop policy if exists "ak_sales_owner_all" on public.ak_sales;
-create policy "ak_sales_owner_all" on public.ak_sales for all to authenticated using (created_by = auth.uid()) with check (created_by = auth.uid());
-drop policy if exists "ak_sale_items_owner_all" on public.ak_sale_items;
-create policy "ak_sale_items_owner_all" on public.ak_sale_items for all to authenticated
-using (exists (select 1 from public.ak_sales s where s.id = sale_id and s.created_by = auth.uid()))
-with check (exists (select 1 from public.ak_sales s where s.id = sale_id and s.created_by = auth.uid()));
-drop policy if exists "ak_purchases_owner_all" on public.ak_purchases;
-create policy "ak_purchases_owner_all" on public.ak_purchases for all to authenticated using (created_by = auth.uid()) with check (created_by = auth.uid());
-drop policy if exists "ak_purchase_items_owner_all" on public.ak_purchase_items;
-create policy "ak_purchase_items_owner_all" on public.ak_purchase_items for all to authenticated
-using (exists (select 1 from public.ak_purchases p where p.id = purchase_id and p.created_by = auth.uid()))
-with check (exists (select 1 from public.ak_purchases p where p.id = purchase_id and p.created_by = auth.uid()));
-drop policy if exists "ak_expenses_owner_all" on public.ak_expenses;
-create policy "ak_expenses_owner_all" on public.ak_expenses for all to authenticated using (created_by = auth.uid()) with check (created_by = auth.uid());
+do $ begin
+ if not exists (select 1 from pg_policies where schemaname='public' and tablename='ak_sales' and policyname='ak_sales_owner_all') then
+  create policy "ak_sales_owner_all" on public.ak_sales for all to authenticated using (created_by = auth.uid()) with check (created_by = auth.uid());
+ end if;
+end $;
+do $ begin
+ if not exists (select 1 from pg_policies where schemaname='public' and tablename='ak_sale_items' and policyname='ak_sale_items_owner_all') then
+  create policy "ak_sale_items_owner_all" on public.ak_sale_items for all to authenticated
+  using (exists (select 1 from public.ak_sales s where s.id = sale_id and s.created_by = auth.uid()))
+  with check (exists (select 1 from public.ak_sales s where s.id = sale_id and s.created_by = auth.uid()));
+ end if;
+end $;
+do $ begin
+ if not exists (select 1 from pg_policies where schemaname='public' and tablename='ak_purchases' and policyname='ak_purchases_owner_all') then
+  create policy "ak_purchases_owner_all" on public.ak_purchases for all to authenticated using (created_by = auth.uid()) with check (created_by = auth.uid());
+ end if;
+end $;
+do $ begin
+ if not exists (select 1 from pg_policies where schemaname='public' and tablename='ak_purchase_items' and policyname='ak_purchase_items_owner_all') then
+  create policy "ak_purchase_items_owner_all" on public.ak_purchase_items for all to authenticated
+  using (exists (select 1 from public.ak_purchases p where p.id = purchase_id and p.created_by = auth.uid()))
+  with check (exists (select 1 from public.ak_purchases p where p.id = purchase_id and p.created_by = auth.uid()));
+ end if;
+end $;
+do $ begin
+ if not exists (select 1 from pg_policies where schemaname='public' and tablename='ak_expenses' and policyname='ak_expenses_owner_all') then
+  create policy "ak_expenses_owner_all" on public.ak_expenses for all to authenticated using (created_by = auth.uid()) with check (created_by = auth.uid());
+ end if;
+end $;
 
 create or replace function public.ak_nexus_create_sale(
  p_business_id uuid, p_branch_id uuid, p_product_id uuid,
