@@ -189,6 +189,9 @@ async function askAkAi(){
 }
 $("aiAsk").addEventListener("click",event=>{event.preventDefault();askAkAi().catch(error=>addAiMessage("AI இணைப்பு",error.message||String(error)));});
 $("aiQuestion").addEventListener("keydown",e=>{if(e.key==="Enter")askAkAi()});
+// Explicitly focus the AI question field on mobile taps.
+const aiQuestion=$("aiQuestion");
+if(aiQuestion){aiQuestion.disabled=false;aiQuestion.readOnly=false;aiQuestion.removeAttribute("readonly");aiQuestion.setAttribute("tabindex","0");aiQuestion.style.pointerEvents="auto";aiQuestion.style.userSelect="text";aiQuestion.style.webkitUserSelect="text";aiQuestion.addEventListener("pointerdown",()=>{aiQuestion.focus();});aiQuestion.addEventListener("touchend",()=>{aiQuestion.focus();},{passive:true});}
 
 
 async function readVyaparReport(file, branchLabel) {
