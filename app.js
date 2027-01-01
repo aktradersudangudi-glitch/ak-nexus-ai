@@ -75,6 +75,7 @@ async function setupManagerUI(){
  prod.innerHTML='<option value="">Product select pannunga</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.product_name)+(p.model?' · '+esc(p.model):'')+'</option>').join("");
  $("mEntryDate").value=new Date().toISOString().slice(0,10);
  sel.onchange=()=>loadManagerDashboard();
+ managerTab("managerHome");
  $("mEntryType").onchange=()=>{const expense=$("mEntryType").value==="expense";$("mProductWrap").classList.toggle("hidden",expense);$("mExpenseWrap").classList.toggle("hidden",!expense);$("mPayment").innerHTML=expense?'<option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank</option>':'<option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank</option><option value="credit">Credit</option>'};
  $("mSaveEntry").onclick=async()=>{
   const out=$("mEntryStatus"),btn=$("mSaveEntry");btn.disabled=true;out.textContent="Saving…";
