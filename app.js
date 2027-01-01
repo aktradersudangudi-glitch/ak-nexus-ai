@@ -47,6 +47,8 @@ async function load(){
 function money(v){return "₹"+Number(v||0).toLocaleString("en-IN",{maximumFractionDigits:2})}
 function managerTab(id){
  document.querySelectorAll(".manager-panel").forEach(p=>p.classList.toggle("hidden",p.id!==id));
+ const ai=$("aiManager");if(ai)ai.classList.toggle("hidden",id!=="managerHome");
+ ["vyaparBridge","vyaparImport","stockDashboard"].forEach(x=>{const el=$(x);if(el)el.classList.toggle("hidden",id!=="managerStock");});
  document.querySelectorAll(".manager-nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===id));
  if(id==="managerDashboard")loadManagerDashboard();
 }
