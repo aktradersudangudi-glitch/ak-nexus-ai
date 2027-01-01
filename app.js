@@ -83,7 +83,7 @@ async function setupManagerUI(){
    if(!bid||!date)throw Error("Branch and date select pannunga.");
    let result;
    if(type==="expense"){
-    const amount=Number($("mRate").value);if(!amount||amount<=0)throw Error("Expense amount enter pannunga.");
+    const amount=Number($("mExpenseAmount").value);if(!amount||amount<=0)throw Error("Expense amount enter pannunga.");
     result=await db.from("ak_expenses").insert({business_id:BUSINESS,branch_id:bid,expense_date:date,category:$("mExpenseCategory").value.trim()||"Other",description:$("mExpenseDescription").value.trim()||$("mParty").value.trim(),amount,payment_method:$("mPayment").value});
    }else{
     const pid=prod.value;if(!pid||!Number.isFinite(qty)||qty<=0||!Number.isFinite(rate)||rate<0)throw Error("Product, quantity, amount correct-ah enter pannunga.");
