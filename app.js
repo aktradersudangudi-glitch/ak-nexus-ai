@@ -40,8 +40,60 @@ async function load(){
  $("aiManager").classList.remove("hidden");
  $("aiBranch").innerHTML='<option value="">All Branches</option>'+(b||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("");
  await refreshStockDashboard();
+ await setupManagerUI();
  say("Logged in. Take a clear photo of the model label, then scan its serial barcode.","ok");
 }
+
+function money(v){return "₹"+Number(v||0).toLocaleString("en-IN",{maximumFractionDigits:2})}
+function managerTab(id){
+ document.querySelectorAll(".manager-panel").forEach(p=>p.classList.toggle("hidden",p.id!==id));
+ document.querySelectorAll(".manager-nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===id));
+ if(id==="managerDashboard")loadManagerDashboard();
+}
+document.querySelectorAll(".manager-nav button").forEach(b=>b.addEventListener("click",()=>managerTab(b.dataset.tab)));
+async function loadManagerDashboard(){
+ const status=$("mDashboardStatus");if(!status)return;status.textContent="Loading business totals…";
+ const branch=$("managerBranch").value||null;
+ const now=new Date(),today=now.toISOString().slice(0,10),month=today.slice(0,7);
+ try{
+  const read=async(table,dateCol)=>{let q=db.from(table).select("branch_id,"+dateCol+",total_amount");if(branch)q=q.eq("branch_id",branch);const {data,error}=await q.gte(dateCol,month+"-01").lte(dateCol,today);if(error)throw error;return data||[]};
+  const [sales,purchases]=await Promise.all([read("ak_sales","sale_date"),read("ak_purchases","purchase_date")]);
+  let eq=db.from("ak_expenses").select("branch_id,expense_date,amount").gte("expense_date",month+"-01").lte("expense_date",today);if(branch)eq=eq.eq("branch_id",branch);const {data:expenses,error:ee}=await eq;if(ee)throw ee;
+  const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
+  $("mMonthSales").textContent=money(sum(sales,"total_amount"));$("mMonthPurchase").textContent=money(sum(purchases,"total_amount"));$("mMonthExpense").textContent=money(sum(expenses||[],"amount"));
+  $("mTodaySales").textContent=money(sum(sales.filter(x=>x.sale_date===today),"total_amount"));
+  status.textContent="Live totals · "+(branch?($("managerBranch").selectedOptions[0]?.text||"Selected branch"):"Both branches")+" · "+month+". Profit இன்னும் கணக்கிடப்படவில்லை; stock cost / opening stock சரிபார்க்க வேண்டும்.";
+ }catch(e){status.textContent="Sales/Purchase/Expense database இன்னும் அமைக்கப்படவில்லை அல்லது access இல்லை: "+(e.message||e)+". SQL migration Supabase-ல் இயக்கப்பட்ட பிறகே live totals வரும்."}
+}
+async function setupManagerUI(){
+ const sel=$("managerBranch"), entryBranch=$("mEntryBranch"), prod=$("mProduct");
+ if(!sel||!entryBranch||!prod)return;
+ const opts=[...$("branch").options].filter(x=>x.value).map(x=>'<option value="'+esc(x.value)+'">'+esc(x.text)+'</option>').join("");
+ sel.innerHTML='<option value="">Rendu branch-um</option>'+opts;entryBranch.innerHTML=opts;
+ prod.innerHTML='<option value="">Product select pannunga</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.product_name)+(p.model?' · '+esc(p.model):'')+'</option>').join("");
+ $("mEntryDate").value=new Date().toISOString().slice(0,10);
+ sel.onchange=()=>loadManagerDashboard();
+ $("mEntryType").onchange=()=>{const expense=$("mEntryType").value==="expense";$("mProductWrap").classList.toggle("hidden",expense);$("mExpenseWrap").classList.toggle("hidden",!expense);$("mPayment").innerHTML=expense?'<option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank</option>':'<option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank</option><option value="credit">Credit</option>'};
+ $("mSaveEntry").onclick=async()=>{
+  const out=$("mEntryStatus"),btn=$("mSaveEntry");btn.disabled=true;out.textContent="Saving…";
+  try{
+   const type=$("mEntryType").value,bid=entryBranch.value,qty=Number($("mQty").value),rate=Number($("mRate").value),date=$("mEntryDate").value;
+   if(!bid||!date)throw Error("Branch and date select pannunga.");
+   let result;
+   if(type==="expense"){
+    const amount=Number($("mRate").value);if(!amount||amount<=0)throw Error("Expense amount enter pannunga.");
+    result=await db.from("ak_expenses").insert({business_id:BUSINESS,branch_id:bid,expense_date:date,category:$("mExpenseCategory").value.trim()||"Other",description:$("mExpenseDescription").value.trim()||$("mParty").value.trim(),amount,payment_method:$("mPayment").value});
+   }else{
+    const pid=prod.value;if(!pid||!Number.isFinite(qty)||qty<=0||!Number.isFinite(rate)||rate<0)throw Error("Product, quantity, amount correct-ah enter pannunga.");
+    const args=type==="sale"?{p_business_id:BUSINESS,p_branch_id:bid,p_product_id:pid,p_quantity:qty,p_unit_price:rate,p_customer_name:$("mParty").value.trim()||null,p_payment_method:$("mPayment").value,p_sale_date:date}:{p_business_id:BUSINESS,p_branch_id:bid,p_product_id:pid,p_quantity:qty,p_unit_cost:rate,p_supplier_name:$("mParty").value.trim()||null,p_payment_method:$("mPayment").value,p_purchase_date:date};
+    result=await db.rpc(type==="sale"?"ak_nexus_create_sale":"ak_nexus_create_purchase",args);
+   }
+   if(result.error)throw result.error;out.textContent="Entry saved successfully.";say("Business entry saved.","ok");loadManagerDashboard();
+  }catch(e){out.textContent="Save failed: "+(e.message||e)+". Database migration / permission check தேவைப்படலாம்."}
+  finally{btn.disabled=false}
+ };
+}
+
 async function refreshStockDashboard(){
  const box=$("stockRows");box.textContent="Loading entries…";
  try{
