@@ -144,7 +144,7 @@ document.addEventListener("DOMContentLoaded",function(){
    if(data.error)throw new Error(data.error);
    const answer=data.answer||"பதில் கிடைக்கவில்லை.";
    add("AK NEXUS AI",answer);
-   if("speechSynthesis" in window){const u=new SpeechSynthesisUtterance(answer);u.lang="ta-IN";window.speechSynthesis.cancel();window.speechSynthesis.speak(u);}
+   if("speechSynthesis" in window){const spokenText=String(answer).replace(/```[\s\S]*?```/g," ").replace(/[*_#`~>|•·]+/g," ").replace(/[.,،؛:!?()[\]{}"“”‘’–—-]+/g," ").replace(/\s+/g," ").trim();const u=new SpeechSynthesisUtterance(spokenText);u.lang="ta-IN";window.speechSynthesis.cancel();window.speechSynthesis.speak(u);}
   }catch(error){add("AI இணைப்பு பிழை",error.message||String(error));}
   finally{button.disabled=false;button.textContent="Ask AK AI";}
  },true);
