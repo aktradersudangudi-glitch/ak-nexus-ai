@@ -107,28 +107,34 @@ document.addEventListener("DOMContentLoaded",function(){
   }catch(err){button.disabled=false;status.textContent="Microphone தொடங்கவில்லை: "+(err.message||err);}
  },true);
 })();
-/* Standalone Owner Login fallback: persist session through Supabase SDK. */
+/* Owner Login diagnostics: show whether Supabase session survives reload. */
 (function(){
+ function diagnostic(){
+  const box=document.getElementById("resetStatus");if(!box)return;
+  try{
+   const raw=localStorage.getItem("sb-gcafguwrtmnfiurjsafm-auth-token");
+   if(!raw){box.textContent="Session diagnostic: Supabase session storage = MISSING";return;}
+   const data=JSON.parse(raw);const s=data.currentSession||data;
+   box.textContent="Session diagnostic: storage=PRESENT; access token="+(!!s.access_token)+"; refresh token="+(!!s.refresh_token)+"; expiry="+(s.expires_at||"unknown");
+  }catch(e){box.textContent="Session diagnostic: storage read error = "+(e.message||String(e));}
+ }
+ document.addEventListener("DOMContentLoaded",diagnostic);
  document.addEventListener("click",async function(event){
-  const button=event.target&&event.target.closest?event.target.closest("#loginBtn"):null;
-  if(!button)return;
+  const button=event.target&&event.target.closest?event.target.closest("#loginBtn"):null;if(!button)return;
   event.preventDefault();event.stopImmediatePropagation();
-  const email=document.getElementById("email"),password=document.getElementById("password"),status=document.getElementById("status");
-  const show=(message)=>{if(status){status.textContent=message;status.className="status err";}else{const box=document.getElementById("resetStatus");if(box)box.textContent=message;}};
-  if(!email||!password){show("Login form field கிடைக்கவில்லை.");return;}
-  if(!email.value.trim()||!password.value){show("Email மற்றும் Password உள்ளிடுங்கள்.");return;}
+  const email=document.getElementById("email"),password=document.getElementById("password"),status=document.getElementById("status"),box=document.getElementById("resetStatus");
+  const show=m=>{if(status){status.textContent=m;status.className="status err";}if(box)box.textContent=m;};
+  if(!email||!password||!email.value.trim()||!password.value){show("Email மற்றும் Password உள்ளிடுங்கள்.");return;}
   button.disabled=true;button.textContent="Checking login…";show("Supabase Login சரிபார்க்கப்படுகிறது…");
   try{
    const {createClient}=await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
-   const client=createClient("https://gcafguwrtmnfiurjsafm.supabase.co","sb_publishable_hMAAt5G7G8Wiz5n2ch8htQ_yYssNKR5",{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage,storageKey:"sb-gcafguwrtmnfiurjsafm-auth-token"}});
-   const {data,error}=await client.auth.signInWithPassword({email:email.value.trim(),password:password.value});
-   if(error)throw error;
-   if(!data||!data.session)throw new Error("Supabase session கிடைக்கவில்லை.");
-   const {data:check,error:checkError}=await client.auth.getSession();
-   if(checkError)throw checkError;
-   if(!check||!check.session)throw new Error("Login வெற்றி; ஆனால் Supabase session storage சரிபார்க்க முடியவில்லை.");
-   show("Login வெற்றி. Supabase Session சேமிக்கப்பட்டது. இப்போது Refresh செய்து சோதிக்கலாம்.");
-  }catch(error){show("LOGIN ERROR: "+(error&&error.message?error.message:String(error)));}
+   const client=createClient("https://gcafguwrtmnfiurjsafm.supabase.co","sb_publishable_hMAAt5G7G8Wiz5n2ch8htQ_yYssNKR5",{auth:{persistSession:true,autoRefreshToken:true,storage:window.localStorage,storageKey:"sb-gcafguwrtmnfiurjsafm-auth-token"}});
+   const {data,error}=await client.auth.signInWithPassword({email:email.value.trim(),password:password.value});if(error)throw error;
+   const raw=localStorage.getItem("sb-gcafguwrtmnfiurjsafm-auth-token");if(!raw)throw new Error("Login response success; localStorage entry MISSING.");
+   const saved=JSON.parse(raw);const s=saved.currentSession||saved;
+   if(!s.access_token||!s.refresh_token)throw new Error("Session saved but token fields are missing.");
+   show("Login வெற்றி. Session storage PRESENT. Refresh செய்தபின் diagnostic-ஐப் பாருங்கள்.");
+  }catch(e){show("LOGIN ERROR: "+(e.message||String(e)));}
   finally{button.disabled=false;button.textContent="Login";}
  },true);
 })();
