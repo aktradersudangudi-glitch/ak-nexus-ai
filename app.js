@@ -30,18 +30,36 @@ function chooseProduct(modelText){
  return score>=8?best:null;
 }
 async function load(){
- const {data:{session},error}=await db.auth.getSession();
+ let authResult=await db.auth.getSession();
+ let session=authResult.data?.session||null;
+ let authError=authResult.error||null;
+ // Recovery path: if Supabase SDK did not hydrate a session, restore it from
+ // the same persisted token pair, then let Supabase validate/refresh it.
+ if(!session){
+  try{
+   const raw=window.localStorage.getItem(AUTH_KEY);
+   if(raw){
+    const saved=JSON.parse(raw);
+    const candidate=saved.currentSession||saved.session||saved;
+    if(candidate?.access_token&&candidate?.refresh_token){
+     const restored=await db.auth.setSession({access_token:candidate.access_token,refresh_token:candidate.refresh_token});
+     if(!restored.error)session=restored.data?.session||null;
+     else authError=restored.error;
+    }
+   }
+  }catch(restoreError){authError=restoreError;}
+ }
  const toolsBox=$("sessionTools");if(toolsBox)toolsBox.classList.toggle("hidden",!!session);
- if(error)throw error;
+ if(authError&&!session)throw authError;
  $("login").classList.toggle("hidden",!!session);$("entry").classList.toggle("hidden",!session);
  if(!session){
   let storageState="unavailable",tokenState="not checked";
   try{
    const raw=window.localStorage.getItem(AUTH_KEY);
    storageState=raw?"present":"missing";
-   if(raw){const parsed=JSON.parse(raw);tokenState=(parsed&&typeof parsed==="object"&&(parsed.refresh_token||parsed.access_token))?"valid format":"unexpected format";}
+   if(raw){const parsed=JSON.parse(raw);const saved=parsed.currentSession||parsed.session||parsed;tokenState=(saved&&typeof saved==="object"&&(saved.refresh_token||saved.access_token))?"valid format":"unexpected format";}
   }catch(e){storageState="blocked/error";tokenState=String(e.message||e).slice(0,100);}
-  const diagnostic="Session diagnostic: localStorage="+storageState+"; saved session data="+tokenState+". No password or token is displayed.";
+  const diagnostic="Session restore failed: localStorage="+storageState+"; token pair="+tokenState+".";
   const visibleDiagnostic=$("resetStatus");
   if(visibleDiagnostic)visibleDiagnostic.textContent=diagnostic;
   const loginBox=$("login");if(loginBox)loginBox.classList.remove("hidden");
