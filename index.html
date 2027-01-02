@@ -107,6 +107,30 @@ document.addEventListener("DOMContentLoaded",function(){
   }catch(err){button.disabled=false;status.textContent="Microphone தொடங்கவில்லை: "+(err.message||err);}
  },true);
 })();
+/* Standalone Owner Login fallback: visible diagnostics and Supabase auth without page reload. */
+(function(){
+ document.addEventListener("click",async function(event){
+  const button=event.target&&event.target.closest?event.target.closest("#loginBtn"):null;
+  if(!button)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const email=document.getElementById("email"),password=document.getElementById("password"),status=document.getElementById("status");
+  const show=(message)=>{if(status){status.textContent=message;status.className="status err";}else{const box=document.getElementById("resetStatus");if(box)box.textContent=message;}};
+  if(!email||!password){show("Login form field கிடைக்கவில்லை.");return;}
+  if(!email.value.trim()||!password.value){show("Email மற்றும் Password உள்ளிடுங்கள்.");return;}
+  button.disabled=true;button.textContent="Checking login…";show("Supabase Login சரிபார்க்கப்படுகிறது…");
+  try{
+   const response=await fetch("https://gcafguwrtmnfiurjsafm.supabase.co/auth/v1/token?grant_type=password",{method:"POST",headers:{"Content-Type":"application/json","apikey":"sb_publishable_hMAAt5G7G8Wiz5n2ch8htQ_yYssNKR5"},body:JSON.stringify({email:email.value.trim(),password:password.value})});
+   let data={};try{data=await response.json();}catch(e){}
+   if(!response.ok)throw new Error(data.msg||data.message||data.error_description||data.error||("HTTP "+response.status));
+   if(!data.access_token||!data.refresh_token)throw new Error("Supabase session token கிடைக்கவில்லை.");
+   const expiresAt=Math.floor(Date.now()/1000)+Number(data.expires_in||3600);
+   const session={...data,expires_at:expiresAt};
+   localStorage.setItem("sb-gcafguwrtmnfiurjsafm-auth-token",JSON.stringify(session));
+   show("Login வெற்றி. Session சேமிக்கப்பட்டது. இப்போது ஒருமுறை பக்கத்தை Refresh செய்யுங்கள்.");
+  }catch(error){show("LOGIN ERROR: "+(error&&error.message?error.message:String(error)));}
+  finally{button.disabled=false;button.textContent="Login";}
+ },true);
+})();
 /* Reliable standalone AI button handler: works even if another module fails to initialise. */
 (function(){
  document.addEventListener("click", async function(event){
