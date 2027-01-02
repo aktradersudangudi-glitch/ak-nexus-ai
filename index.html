@@ -10,6 +10,7 @@
 <nav class="manager-nav">
 <button type="button" data-tab="managerHome" class="active">🤖 AI Manager</button>
 <button type="button" data-tab="managerDashboard">Dashboard</button>
+<button type="button" data-tab="managerSales">Sales</button>
 <button type="button" data-tab="managerEntry">Entry</button>
 <button type="button" data-tab="managerStock">Stock</button>
 <button type="button" data-tab="managerCustomer">Customer / AMC</button>
@@ -17,6 +18,7 @@
 </nav>
 </section>
 <section class="card manager-panel" id="managerHome"><h2>🤖 AI Manager-kitta sollunga</h2><p class="hint">Udangudi / Tiruchendur business details-ai Tamil-la kelunga.</p><div class="small">உதா: “Indha maasam sales evlo?” “Low stock enna?”</div></section>
+<section class="card manager-panel hidden" id="managerSales"><h2>💰 Sales Register</h2><div class="manager-stats"><div><span>இந்த மாத Sales</span><strong id="mSalesTotal">₹0</strong></div><div><span>Sales Entries</span><strong id="mSalesCount">0</strong></div></div><label>Sales விவரங்கள்</label><div id="mSalesStatus" class="status">Sales பதிவுகள் ஏற்றப்படுகின்றன…</div><div id="mSalesRows" style="margin-top:10px;overflow-x:auto"></div><button id="mRefreshSales" type="button" class="secondary">↻ Refresh Sales</button></section>
 <section class="card manager-panel hidden" id="managerDashboard"><h2>📊 Business Dashboard</h2><div class="manager-stats">
 <div><span>Innaikku sales</span><strong id="mTodaySales">₹0</strong></div><div><span>Indha maasam sales</span><strong id="mMonthSales">₹0</strong></div>
 <div><span>Indha maasam purchase</span><strong id="mMonthPurchase">₹0</strong></div><div><span>Indha maasam expense</span><strong id="mMonthExpense">₹0</strong></div>
