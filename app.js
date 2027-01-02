@@ -51,6 +51,7 @@ function managerTab(id){
  ["vyaparBridge","vyaparImport","stockDashboard"].forEach(x=>{const el=$(x);if(el)el.classList.toggle("hidden",id!=="managerStock");});
  document.querySelectorAll(".manager-nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===id));
  if(id==="managerDashboard")loadManagerDashboard();
+ if(id==="managerSales")loadManagerSales();
 }
 document.querySelectorAll(".manager-nav button").forEach(b=>b.addEventListener("click",()=>managerTab(b.dataset.tab)));
 async function loadManagerDashboard(){
@@ -67,6 +68,24 @@ async function loadManagerDashboard(){
   status.textContent="Live totals · "+(branch?($("managerBranch").selectedOptions[0]?.text||"Selected branch"):"Both branches")+" · "+month+". Profit இன்னும் கணக்கிடப்படவில்லை; stock cost / opening stock சரிபார்க்க வேண்டும்.";
  }catch(e){status.textContent="Sales/Purchase/Expense database இன்னும் அமைக்கப்படவில்லை அல்லது access இல்லை: "+(e.message||e)+". SQL migration Supabase-ல் இயக்கப்பட்ட பிறகே live totals வரும்."}
 }
+async function loadManagerSales(){
+ const status=$("mSalesStatus"), rowsBox=$("mSalesRows");
+ if(!status||!rowsBox)return;
+ status.textContent="Sales பதிவுகள் ஏற்றப்படுகின்றன…";
+ const branch=$("managerBranch").value||null;
+ const now=new Date(),today=now.toISOString().slice(0,10),month=today.slice(0,7);
+ try{
+  let q=db.from("ak_sales").select("id,branch_id,invoice_no,customer_name,sale_date,total_amount,payment_method,created_at").gte("sale_date",month+"-01").lte("sale_date",today).order("sale_date",{ascending:false}).order("created_at",{ascending:false}).limit(200);
+  if(branch)q=q.eq("branch_id",branch);
+  const {data,error}=await q;if(error)throw error;
+  const sales=data||[];
+  const total=sales.reduce((n,x)=>n+Number(x.total_amount||0),0);
+  $("mSalesTotal").textContent=money(total);$("mSalesCount").textContent=String(sales.length);
+  const branchNames=new Map([...$("mEntryBranch").options].map(o=>[o.value,o.text]));
+  rowsBox.innerHTML=sales.length?'<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left;padding:8px">Date / Invoice</th><th style="text-align:left;padding:8px">Customer / Branch</th><th style="text-align:right;padding:8px">Amount</th></tr></thead><tbody>'+sales.map(x=>'<tr style="border-top:1px solid #334155"><td style="padding:8px">'+esc(x.sale_date)+'<br>'+esc(x.invoice_no||"No invoice")+'</td><td style="padding:8px">'+esc(x.customer_name||"Walk-in")+'<br>'+esc(branchNames.get(x.branch_id)||"Branch")+'</td><td style="padding:8px;text-align:right">'+money(x.total_amount)+'</td></tr>').join("")+'</tbody></table>':'<div class="status">இந்த மாதத்தில் Sales பதிவு இல்லை.</div>';
+  status.textContent="இந்த மாத Sales · "+(branch?($("managerBranch").selectedOptions[0]?.text||"Selected branch"):"இரண்டு கிளைகளும்")+" · அதிகபட்சம் 200 பதிவுகள்.";
+ }catch(e){status.textContent="Sales load failed: "+(e.message||e);}
+}
 async function setupManagerUI(){
  const sel=$("managerBranch"), entryBranch=$("mEntryBranch"), prod=$("mProduct");
  if(!sel||!entryBranch||!prod)return;
@@ -74,7 +93,8 @@ async function setupManagerUI(){
  sel.innerHTML='<option value="">Rendu branch-um</option>'+opts;entryBranch.innerHTML=opts;
  prod.innerHTML='<option value="">Product select pannunga</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.product_name)+(p.model?' · '+esc(p.model):'')+'</option>').join("");
  $("mEntryDate").value=new Date().toISOString().slice(0,10);
- sel.onchange=()=>loadManagerDashboard();
+ sel.onchange=()=>{loadManagerDashboard();if(document.getElementById("managerSales")&&!document.getElementById("managerSales").classList.contains("hidden"))loadManagerSales();};
+ const refreshSales=document.getElementById("mRefreshSales");if(refreshSales)refreshSales.onclick=loadManagerSales;
  managerTab("managerHome");
  $("mEntryType").onchange=()=>{const expense=$("mEntryType").value==="expense";$("mProductWrap").classList.toggle("hidden",expense);$("mExpenseWrap").classList.toggle("hidden",!expense);$("mPayment").innerHTML=expense?'<option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank</option>':'<option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank</option><option value="credit">Credit</option>'};
  $("mSaveEntry").onclick=async()=>{
