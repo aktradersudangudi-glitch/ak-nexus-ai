@@ -3,7 +3,9 @@ const URL="https://gcafguwrtmnfiurjsafm.supabase.co";
 const KEY="sb_publishable_hMAAt5G7G8Wiz5n2ch8htQ_yYssNKR5";
 const BUSINESS="9cdc203b-8559-4b3c-bef6-30d462561cf3", BUCKET="stock-count-photos";
 const $=id=>document.getElementById(id), say=(s,c="")=>{$("status").textContent=s;$("status").className="status "+c};
-const db=createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage,storageKey:"ak-nexus-ai-owner-session"}});let file=null,ocrFile=null,products=[],stream=null,scanActive=false;
+const AUTH_KEY="sb-gcafguwrtmnfiurjsafm-auth-token";
+try{if(!window.localStorage.getItem(AUTH_KEY)){const oldSession=window.localStorage.getItem("ak-nexus-ai-owner-session");if(oldSession)window.localStorage.setItem(AUTH_KEY,oldSession);}}catch(e){}
+const db=createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage,storageKey:AUTH_KEY}});let file=null,ocrFile=null,products=[],stream=null,scanActive=false;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function norm(s){return String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"")}
 function chooseProduct(modelText){
