@@ -15,8 +15,8 @@ Deno.serve(async (req) => {
     if (!auth) throw new Error("Login required");
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const openaiKey = Deno.env.get("OPENAI_API_KEY");
-    if (!openaiKey) throw new Error("AI service is not configured yet. Add OPENAI_API_KEY as a Supabase Edge Function secret.");
+    const geminiKey = Deno.env.get("GEMINI_API_KEY");
+    if (!geminiKey) throw new Error("Gemini AI is not configured yet. Add GEMINI_API_KEY as a Supabase Edge Function secret.");
 
     const db = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: auth } } });
     const { data: { user }, error: userError } = await db.auth.getUser();
@@ -88,18 +88,18 @@ BUSINESS DATA JSON:
 ${JSON.stringify({ branches: branchesRes.data, stock, recent_stock_movements: movements, financial_summary: financialSummary, customers:customerRows.slice(0,100) })}
 `;
 
-    const ai = await fetch("https://api.openai.com/v1/chat/completions", {
+    const ai = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", {
       method: "POST",
-      headers: { "Authorization": `Bearer ${openaiKey}`, "Content-Type": "application/json" },
+      headers: { "x-goog-api-key": geminiKey, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "gpt-4.1-mini",
-        temperature: 0.2,
-        messages: [{ role: "system", content: prompt }, { role: "user", content: question }]
+        systemInstruction: { parts: [{ text: prompt }] },
+        contents: [{ role: "user", parts: [{ text: question }] }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 1200 }
       })
     });
     const result = await ai.json();
-    if (!ai.ok) throw new Error(result.error?.message || "AI request failed.");
-    const answer = result.choices?.[0]?.message?.content || "மன்னிக்கவும், பதில் கிடைக்கவில்லை.";
+    if (!ai.ok) throw new Error(result.error?.message || `Gemini API request failed (${ai.status}).`);
+    const answer = result.candidates?.[0]?.content?.parts?.map((p:any) => p.text || "").join("") || "மன்னிக்கவும், பதில் கிடைக்கவில்லை.";
     return new Response(JSON.stringify({ answer }), { headers: { ...cors, "Content-Type": "application/json" } });
   } catch (e) {
     return new Response(JSON.stringify({ error: e.message || "Unexpected error" }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
