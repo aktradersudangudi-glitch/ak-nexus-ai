@@ -281,7 +281,8 @@ let akRecognition=null,akVoiceWanted=false;
 function speakAkAi(text){
  if(!("speechSynthesis" in window))return;
  window.speechSynthesis.cancel();
- const utterance=new SpeechSynthesisUtterance(String(text||""));
+ const spokenText=String(text||"").replace(/```[\s\S]*?```/g," ").replace(/[*_#`~>|•·]+/g," ").replace(/[.,،؛:!?()[\]{}"“”‘’–—-]+/g," ").replace(/\s+/g," ").trim();
+ const utterance=new SpeechSynthesisUtterance(spokenText);
  utterance.lang="ta-IN";utterance.rate=0.95;utterance.pitch=1;utterance.onstart=()=>{const s=$("aiVoiceStatus");if(s)s.textContent="AI தமிழில் பதில் சொல்கிறது…";};utterance.onend=()=>{const s=$("aiVoiceStatus");if(s)s.textContent="மீண்டும் பேசலாம்.";};
  const voices=window.speechSynthesis.getVoices();
  const tamilVoice=voices.find(v=>/^ta(-|$)/i.test(v.lang));
