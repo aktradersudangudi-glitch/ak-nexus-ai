@@ -78,6 +78,33 @@ document.addEventListener("DOMContentLoaded",function(){
 });
 </script>
 <script>
+/* Standalone Tamil voice fallback: works even if app.js voice setup fails. */
+(function(){
+ document.addEventListener("click",function(event){
+  const button=event.target&&event.target.closest?event.target.closest("#aiVoice"):null;
+  if(!button)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const status=document.getElementById("aiVoiceStatus");
+  const box=document.getElementById("aiQuestion");
+  const ask=document.getElementById("aiAsk");
+  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!Recognition){status.textContent="இந்த browser-ல் Voice Input ஆதரவு இல்லை. Google Chrome-ல் திறந்து முயற்சிக்கவும்.";return;}
+  try{
+   const rec=new Recognition();rec.lang="ta-IN";rec.interimResults=false;rec.continuous=false;
+   status.textContent="Microphone தொடங்குகிறது…";
+   rec.onstart=()=>{status.textContent="கேட்கிறேன்… தமிழில் பேசுங்கள்.";button.disabled=true;};
+   rec.onresult=async(e)=>{
+    const heard=e.results&&e.results[0]&&e.results[0][0]?e.results[0][0].transcript:"";
+    if(!heard.trim()){status.textContent="குரல் தெளிவாக கிடைக்கவில்லை. மீண்டும் முயற்சிக்கவும்.";return;}
+    box.value=heard;status.textContent="கேள்வி கிடைத்தது. AI-க்கு அனுப்புகிறேன்…";
+    ask.click();
+   };
+   rec.onerror=(e)=>{status.textContent="Voice error: "+e.error+". Chrome site settings-ல் Microphone Allow செய்யவும்.";};
+   rec.onend=()=>{button.disabled=false;if(status.textContent==="கேட்கிறேன்… தமிழில் பேசுங்கள்.")status.textContent="பேச்சு முடிந்தது. மீண்டும் முயற்சிக்கவும்.";};
+   rec.start();
+  }catch(err){button.disabled=false;status.textContent="Microphone தொடங்கவில்லை: "+(err.message||err);}
+ },true);
+})();
 /* Reliable standalone AI button handler: works even if another module fails to initialise. */
 (function(){
  document.addEventListener("click", async function(event){
