@@ -30,10 +30,20 @@ function chooseProduct(modelText){
  return score>=8?best:null;
 }
 async function load(){
- const hasSession=!!(await db.auth.getSession()).data.session;
- const toolsBox=$("sessionTools");if(toolsBox)toolsBox.classList.toggle("hidden",!hasSession);
- const {data:{session},error}=await db.auth.getSession();if(error)throw error;
- $("login").classList.toggle("hidden",!!session);$("entry").classList.toggle("hidden",!session);if(!session)return;
+ const {data:{session},error}=await db.auth.getSession();
+ const toolsBox=$("sessionTools");if(toolsBox)toolsBox.classList.toggle("hidden",!!session);
+ if(error)throw error;
+ $("login").classList.toggle("hidden",!!session);$("entry").classList.toggle("hidden",!session);
+ if(!session){
+  let storageState="unavailable",tokenState="not checked";
+  try{
+   const raw=window.localStorage.getItem(AUTH_KEY);
+   storageState=raw?"present":"missing";
+   if(raw){const parsed=JSON.parse(raw);tokenState=(parsed&&typeof parsed==="object"&&(parsed.refresh_token||parsed.access_token))?"valid format":"unexpected format";}
+  }catch(e){storageState="blocked/error";tokenState=String(e.message||e).slice(0,100);}
+  say("Session diagnostic: localStorage="+storageState+"; saved session data="+tokenState+". Do not share any token/password. Send this message screenshot.","err");
+  return;
+ }
  const {data:b,error:be}=await db.from("branches").select("id,name").order("name");if(be)throw be;
  $("branch").innerHTML='<option value="">Select branch</option>'+(b||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("");
  const {data:p,error:pe}=await db.from("products").select("id,product_name,model,sku").order("product_name").limit(2000);if(pe)throw pe;products=p||[];
