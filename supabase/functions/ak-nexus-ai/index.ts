@@ -30,13 +30,33 @@ Deno.serve(async (req) => {
     // Read-only business context. RLS remains enforced through the signed-in user's JWT.
     let stockQuery = db.from("stock_balances").select("branch_id,product_id,quantity").limit(500);
     if (branchId) stockQuery = stockQuery.eq("branch_id", branchId);
-    const [branchesRes, productsRes, stockRes, movementsRes] = await Promise.all([
+    const [branchesRes, productsRes, stockRes, movementsRes, salesRes, purchasesRes, expensesRes] = await Promise.all([
       db.from("branches").select("id,name").limit(50),
       db.from("products").select("id,product_name,model,sku").limit(500),
       stockQuery,
-      db.from("stock_movements").select("branch_id,product_id,movement_type,quantity,movement_date").order("movement_date", { ascending: false }).limit(100)
+      db.from("stock_movements").select("branch_id,product_id,movement_type,quantity,movement_date").order("movement_date", { ascending: false }).limit(100),
+      db.from("ak_sales").select("branch_id,sale_date,total_amount,payment_method").order("sale_date", { ascending: false }).limit(500),
+      db.from("ak_purchases").select("branch_id,purchase_date,total_amount,payment_method").order("purchase_date", { ascending: false }).limit(500),
+      db.from("ak_expenses").select("branch_id,expense_date,amount,category,payment_method").order("expense_date", { ascending: false }).limit(500)
     ]);
     for (const r of [branchesRes, productsRes, stockRes, movementsRes]) if (r.error) throw r.error;
+    const optionalData = (r:any) => r.error ? [] : (r.data || []);
+    const salesRows=optionalData(salesRes), purchaseRows=optionalData(purchasesRes), expenseRows=optionalData(expensesRes);
+    const dataAvailability={sales:!salesRes.error,purchases:!purchasesRes.error,expenses:!expensesRes.error};
+    const monthStart=new Date();monthStart.setDate(1);monthStart.setHours(0,0,0,0);
+    const monthKey=monthStart.toISOString().slice(0,10);
+    const inMonth=(row:any,dateField:string)=>String(row[dateField]||"")>=monthKey;
+    const selected=(rows:any[],dateField:string)=>rows.filter(x=>(!branchId||x.branch_id===branchId)&&inMonth(x,dateField));
+    const financialSummary={
+      month_start:monthKey,
+      sales_total: selected(salesRows,"sale_date").reduce((s:number,x:any)=>s+Number(x.total_amount||0),0),
+      sales_count: selected(salesRows,"sale_date").length,
+      purchases_total: selected(purchaseRows,"purchase_date").reduce((s:number,x:any)=>s+Number(x.total_amount||0),0),
+      purchases_count: selected(purchaseRows,"purchase_date").length,
+      expenses_total: selected(expenseRows,"expense_date").reduce((s:number,x:any)=>s+Number(x.amount||0),0),
+      expenses_count: selected(expenseRows,"expense_date").length,
+      data_availability:dataAvailability
+    };
 
     const branchNames = Object.fromEntries((branchesRes.data || []).map((x:any) => [x.id, x.name]));
     const productNames = Object.fromEntries((productsRes.data || []).map((x:any) => [x.id, { name: x.product_name, model: x.model }]));
@@ -54,10 +74,10 @@ Deno.serve(async (req) => {
       quantity: x.quantity
     }));
 
-    const prompt = `You are AK NEXUS AI, the Tamil-first business assistant for AK TRADERS, a CCTV sales, service and installation business with Udangudi and Tiruchendur branches. Reply simply in the user's language, usually Tamil. Use only the supplied data for factual business figures. If data is missing, say it is not available; never invent sales, profit, expenses, customers, AMC or stock. IMPORTANT DATA AUTHORITY: Vyapar is the master stock system for AK TRADERS. The stock_balances and stock_movements supplied below are AK NEXUS's own database records and are NOT verified/synced Vyapar data. Never describe them as the current official stock or as matching Vyapar. If asked for actual/current branch stock, clearly say Vyapar export integration is not yet validated and ask for the relevant Vyapar Stock Summary/Detail export. Current available context is limited to these unverified AK NEXUS records. Do not claim to make changes. You are read-only. For purchases, payments, customer messages or stock changes, explain that the user must use the relevant screen and confirm. Keep answers concise.
+    const prompt = `You are AK NEXUS AI, the Tamil-first business assistant for AK TRADERS, a CCTV sales, service and installation business with Udangudi and Tiruchendur branches. Reply simply in the user's language, usually Tamil. Use only the supplied data for factual business figures. If data is missing, say it is not available; never invent sales, profit, expenses, customers, AMC or stock. IMPORTANT DATA AUTHORITY: Vyapar is the master stock system for AK TRADERS. The stock_balances and stock_movements supplied below are AK NEXUS's own database records and are NOT verified/synced Vyapar data. Never describe them as the current official stock or as matching Vyapar. If asked for actual/current branch stock, clearly say Vyapar export integration is not yet validated and ask for the relevant Vyapar Stock Summary/Detail export. Current available context is limited to these AK NEXUS records. Sales/Purchase/Expense totals are only from saved AK NEXUS entries, not assumed complete business accounts. If data_availability is false for a category, clearly say that category's table is not accessible or not set up. Never infer profit from sales minus purchases; cost of goods, GST, opening stock and other costs may be missing. Do not claim to make changes. You are read-only. For purchases, payments, customer messages or stock changes, explain that the user must use the relevant screen and confirm. Keep answers concise.
 
 BUSINESS DATA JSON:
-${JSON.stringify({ branches: branchesRes.data, stock, recent_stock_movements: movements })}
+${JSON.stringify({ branches: branchesRes.data, stock, recent_stock_movements: movements, financial_summary: financialSummary })}
 `;
 
     const ai = await fetch("https://api.openai.com/v1/chat/completions", {
