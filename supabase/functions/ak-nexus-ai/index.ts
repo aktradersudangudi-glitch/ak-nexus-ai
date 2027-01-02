@@ -90,17 +90,38 @@ BUSINESS DATA JSON:
 ${JSON.stringify({ branches: branchesRes.data, stock, recent_stock_movements: movements, financial_summary: financialSummary, customers:customerRows.slice(0,100) })}
 `;
 
-    const ai = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", {
-      method: "POST",
-      headers: { "x-goog-api-key": geminiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: prompt }] },
-        contents: [{ role: "user", parts: [{ text: question }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 1200 }
-      })
+    const aiUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
+    const aiBody = JSON.stringify({
+      systemInstruction: { parts: [{ text: prompt }] },
+      contents: [{ role: "user", parts: [{ text: question }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 1200 }
     });
-    const result = await ai.json();
-    if (!ai.ok) throw new Error(result.error?.message || `Gemini API request failed (${ai.status}).`);
+    let ai: Response | null = null;
+    let result: any = {};
+    let lastAiError = "";
+    // Gemini may briefly return 503 during demand spikes. Retry transient failures.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        ai = await fetch(aiUrl, {
+          method: "POST",
+          headers: { "x-goog-api-key": geminiKey, "Content-Type": "application/json" },
+          body: aiBody
+        });
+        result = await ai.json();
+        if (ai.ok) break;
+        lastAiError = result.error?.message || `Gemini API request failed (${ai.status}).`;
+        if (![429, 500, 502, 503, 504].includes(ai.status) || attempt === 2) {
+          throw new Error(lastAiError);
+        }
+      } catch (error) {
+        if (attempt === 2 || (ai && ![429, 500, 502, 503, 504].includes(ai.status))) throw error;
+        lastAiError = error instanceof Error ? error.message : String(error);
+      }
+      await new Promise(resolve => setTimeout(resolve, 900 * (attempt + 1)));
+    }
+    if (!ai?.ok) {
+      throw new Error("AI சேவை இப்போது அதிக பயன்பாட்டில் உள்ளது. சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும். (" + lastAiError + ")");
+    }
     const answer = result.candidates?.[0]?.content?.parts?.map((p:any) => p.text || "").join("") || "மன்னிக்கவும், பதில் கிடைக்கவில்லை.";
     return new Response(JSON.stringify({ answer }), { headers: { ...cors, "Content-Type": "application/json" } });
   } catch (e) {
