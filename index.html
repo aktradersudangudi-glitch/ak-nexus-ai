@@ -107,6 +107,30 @@ document.addEventListener("DOMContentLoaded",function(){
   }catch(err){button.disabled=false;status.textContent="Microphone தொடங்கவில்லை: "+(err.message||err);}
  },true);
 })();
+/* Standalone login fallback: bypasses app.js if its module handler fails. */
+(function(){
+ document.addEventListener("click",async function(event){
+  const button=event.target&&event.target.closest?event.target.closest("#loginBtn"):null;
+  if(!button)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const email=document.getElementById("email"),password=document.getElementById("password"),status=document.getElementById("status");
+  if(!email||!password||!status)return;
+  const mail=email.value.trim(),pass=password.value;
+  if(!mail||!pass){status.textContent="Email மற்றும் Password உள்ளிடுங்கள்.";status.className="status err";return;}
+  button.disabled=true;button.textContent="Logging in…";status.textContent="Login சரிபார்க்கப்படுகிறது…";status.className="status";
+  try{
+   const response=await fetch("https://gcafguwrtmnfiurjsafm.supabase.co/auth/v1/token?grant_type=password",{method:"POST",headers:{"Content-Type":"application/json","apikey":"sb_publishable_hMAAt5G7G8Wiz5n2ch8htQ_yYssNKR5"},body:JSON.stringify({email:mail,password:pass})});
+   let data={};try{data=await response.json()}catch(e){}
+   if(!response.ok)throw new Error(data.msg||data.message||data.error_description||data.error||("Login failed (HTTP "+response.status+")"));
+   const now=Math.floor(Date.now()/1000);
+   const session={...data,expires_at:now+Number(data.expires_in||3600)};
+   localStorage.setItem("sb-gcafguwrtmnfiurjsafm-auth-token",JSON.stringify(session));
+   status.textContent="Login வெற்றி. பக்கம் திறக்கப்படுகிறது…";status.className="status ok";
+   window.location.reload();
+  }catch(error){status.textContent="Login தோல்வி: "+(error.message||String(error));status.className="status err";}
+  finally{button.disabled=false;button.textContent="Login";}
+ },true);
+})();
 /* Reliable standalone AI button handler: works even if another module fails to initialise. */
 (function(){
  document.addEventListener("click", async function(event){
