@@ -41,7 +41,10 @@ async function load(){
    storageState=raw?"present":"missing";
    if(raw){const parsed=JSON.parse(raw);tokenState=(parsed&&typeof parsed==="object"&&(parsed.refresh_token||parsed.access_token))?"valid format":"unexpected format";}
   }catch(e){storageState="blocked/error";tokenState=String(e.message||e).slice(0,100);}
-  say("Session diagnostic: localStorage="+storageState+"; saved session data="+tokenState+". Do not share any token/password. Send this message screenshot.","err");
+  const diagnostic="Session diagnostic: localStorage="+storageState+"; saved session data="+tokenState+". No password or token is displayed.";
+  const visibleDiagnostic=$("resetStatus");
+  if(visibleDiagnostic)visibleDiagnostic.textContent=diagnostic;
+  const loginBox=$("login");if(loginBox)loginBox.classList.remove("hidden");
   return;
  }
  const {data:b,error:be}=await db.from("branches").select("id,name").order("name");if(be)throw be;
