@@ -278,10 +278,10 @@ async function askAkAi(){
  finally{button.dataset.busy="0";button.disabled=false;button.textContent="Ask AK AI";}
 }
 let akRecognition=null,akVoiceWanted=false;
-function speakAkAi(text){
+function cleanAkSpeechText(value){return String(value||"").replace(/```[\\s\\S]*?```/g," ").replace(/[*_#`~>|•·]+/g," ").replace(/[.,،؛:!?()[\\]{}"“”‘’–—-]+/g," ").replace(/(?:நட்சத்திரக்குறி|நட்சத்திர குறி|asterisk|கமா|comma|full stop|புள்ளிக்குறி|முற்றுப்புள்ளி)/gi," ").replace(/\\s+/g," ").trim();}\nfunction speakAkAi(text){
  if(!("speechSynthesis" in window))return;
  window.speechSynthesis.cancel();
- const spokenText=String(text||"").replace(/```[\s\S]*?```/g," ").replace(/[*_#`~>|•·]+/g," ").replace(/[.,،؛:!?()[\]{}"“”‘’–—-]+/g," ").replace(/\s+/g," ").trim();
+ const spokenText=cleanAkSpeechText(text);
  const utterance=new SpeechSynthesisUtterance(spokenText);
  utterance.lang="ta-IN";utterance.rate=0.95;utterance.pitch=1;utterance.onstart=()=>{const s=$("aiVoiceStatus");if(s)s.textContent="AI தமிழில் பதில் சொல்கிறது…";};utterance.onend=()=>{const s=$("aiVoiceStatus");if(s)s.textContent="மீண்டும் பேசலாம்.";};
  const voices=window.speechSynthesis.getVoices();
