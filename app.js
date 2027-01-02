@@ -282,7 +282,7 @@ function speakAkAi(text){
  if(!("speechSynthesis" in window))return;
  window.speechSynthesis.cancel();
  const utterance=new SpeechSynthesisUtterance(String(text||""));
- utterance.lang="ta-IN";utterance.rate=0.95;utterance.pitch=1;
+ utterance.lang="ta-IN";utterance.rate=0.95;utterance.pitch=1;utterance.onstart=()=>{const s=$("aiVoiceStatus");if(s)s.textContent="AI தமிழில் பதில் சொல்கிறது…";};utterance.onend=()=>{const s=$("aiVoiceStatus");if(s)s.textContent="மீண்டும் பேசலாம்.";};
  const voices=window.speechSynthesis.getVoices();
  const tamilVoice=voices.find(v=>/^ta(-|$)/i.test(v.lang));
  if(tamilVoice)utterance.voice=tamilVoice;
@@ -295,7 +295,7 @@ function startAkVoice(){
  if(akRecognition){try{akRecognition.stop()}catch(e){}}
  akRecognition=new SpeechRecognition();akRecognition.lang="ta-IN";akRecognition.interimResults=false;akRecognition.continuous=false;
  akRecognition.onstart=()=>{akVoiceWanted=true;status.textContent="கேட்கிறேன்… பேசுங்கள்.";};
- akRecognition.onresult=e=>{const heard=e.results?.[0]?.[0]?.transcript||"";$("aiQuestion").value=heard;status.textContent="கேள்வி பதிவு செய்யப்பட்டது. அனுப்ப Ask AK AI அழுத்துங்கள்.";};
+ akRecognition.onresult=e=>{const heard=e.results?.[0]?.[0]?.transcript||"";$("aiQuestion").value=heard;if(!heard.trim()){status.textContent="பேச்சு தெளிவாக கேட்கவில்லை. மீண்டும் முயற்சிக்கவும்.";return;}status.textContent="கேள்வி புரிந்தது. AI-க்கு அனுப்புகிறேன்…";askAkAi().then(()=>{status.textContent="AI பதில் தயார். தமிழில் கேளுங்கள்.";}).catch(err=>{status.textContent="AI பதில் பெற முடியவில்லை: "+(err.message||err);});};
  akRecognition.onerror=e=>{akVoiceWanted=false;status.textContent="Voice error: "+e.error+". Microphone permission சரிபார்க்கவும்.";};
  akRecognition.onend=()=>{akVoiceWanted=false;if(status.textContent==="கேட்கிறேன்… பேசுங்கள்.")status.textContent="பேச்சு முடிந்தது.";};
  try{akRecognition.start()}catch(e){status.textContent="Microphone தொடங்க முடியவில்லை: "+e.message;}
