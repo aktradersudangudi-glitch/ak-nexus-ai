@@ -273,10 +273,35 @@ async function askAkAi(){
   const {data,error}=await db.functions.invoke("ak-nexus-ai",{body:{question,branch_id:$("aiBranch").value||null}});
   if(error)throw error;
   if(data?.error)throw new Error(data.error);
-  addAiMessage("AK NEXUS AI",data?.answer||"பதில் கிடைக்கவில்லை.");
+  const answer=data?.answer||"பதில் கிடைக்கவில்லை.";addAiMessage("AK NEXUS AI",answer);speakAkAi(answer);
  }catch(e){addAiMessage("AI இணைப்பு",e.message||String(e));}
  finally{button.dataset.busy="0";button.disabled=false;button.textContent="Ask AK AI";}
 }
+let akRecognition=null,akVoiceWanted=false;
+function speakAkAi(text){
+ if(!("speechSynthesis" in window))return;
+ window.speechSynthesis.cancel();
+ const utterance=new SpeechSynthesisUtterance(String(text||""));
+ utterance.lang="ta-IN";utterance.rate=0.95;utterance.pitch=1;
+ const voices=window.speechSynthesis.getVoices();
+ const tamilVoice=voices.find(v=>/^ta(-|$)/i.test(v.lang));
+ if(tamilVoice)utterance.voice=tamilVoice;
+ window.speechSynthesis.speak(utterance);
+}
+function startAkVoice(){
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ const status=$("aiVoiceStatus");
+ if(!SpeechRecognition){status.textContent="இந்த Chrome-ல் Voice Input கிடைக்கவில்லை. Microphone permission / Chrome update பார்க்கவும்.";return;}
+ if(akRecognition){try{akRecognition.stop()}catch(e){}}
+ akRecognition=new SpeechRecognition();akRecognition.lang="ta-IN";akRecognition.interimResults=false;akRecognition.continuous=false;
+ akRecognition.onstart=()=>{akVoiceWanted=true;status.textContent="கேட்கிறேன்… பேசுங்கள்.";};
+ akRecognition.onresult=e=>{const heard=e.results?.[0]?.[0]?.transcript||"";$("aiQuestion").value=heard;status.textContent="கேள்வி பதிவு செய்யப்பட்டது. அனுப்ப Ask AK AI அழுத்துங்கள்.";};
+ akRecognition.onerror=e=>{akVoiceWanted=false;status.textContent="Voice error: "+e.error+". Microphone permission சரிபார்க்கவும்.";};
+ akRecognition.onend=()=>{akVoiceWanted=false;if(status.textContent==="கேட்கிறேன்… பேசுங்கள்.")status.textContent="பேச்சு முடிந்தது.";};
+ try{akRecognition.start()}catch(e){status.textContent="Microphone தொடங்க முடியவில்லை: "+e.message;}
+}
+$("aiVoice")?.addEventListener("click",startAkVoice);
+$("aiStopVoice")?.addEventListener("click",()=>{try{akRecognition?.stop()}catch(e){};window.speechSynthesis?.cancel();$("aiVoiceStatus").textContent="Voice நிறுத்தப்பட்டது.";});
 $("aiAsk").addEventListener("click",event=>{event.preventDefault();askAkAi().catch(error=>addAiMessage("AI இணைப்பு",error.message||String(error)));});
 $("aiQuestion").addEventListener("keydown",e=>{if(e.key==="Enter")askAkAi()});
 // Explicitly focus the AI question field on mobile taps.
