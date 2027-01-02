@@ -133,7 +133,7 @@ document.addEventListener("DOMContentLoaded",function(){
    const raw=localStorage.getItem("sb-gcafguwrtmnfiurjsafm-auth-token");if(!raw)throw new Error("Login response success; localStorage entry MISSING.");
    const saved=JSON.parse(raw);const s=saved.currentSession||saved;
    if(!s.access_token||!s.refresh_token)throw new Error("Session saved but token fields are missing.");
-   show("Login வெற்றி. Session storage PRESENT. Refresh செய்தபின் diagnostic-ஐப் பாருங்கள்.");
+   show("Login வெற்றி. Session சேமிக்கப்பட்டது. Dashboard திறக்கப்படுகிறது…");setTimeout(()=>window.location.reload(),700);
   }catch(e){show("LOGIN ERROR: "+(e.message||String(e)));}
   finally{button.disabled=false;button.textContent="Login";}
  },true);
